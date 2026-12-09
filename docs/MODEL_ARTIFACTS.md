@@ -49,4 +49,22 @@ current Git/LFS remote availability; do not rewrite evidence or hashes.
 See [reproducibility](REPRODUCIBILITY.md) for integrity checks and optional
 research-only export reproduction. Deployment regenerates tokenizer/vocabulary
 headers rather than committing them. Physical board operation and satisfactory
-story generation have not been established.
+story generation have different evidence requirements: the subsequent
+[connected-board evaluation](DEVICE_EVALUATION.md) verified boot and serial
+generation, but satisfactory narrative quality remains unestablished.
+
+## Separate device-evaluation evidence
+
+The December 9, 2026 physical-device acquisition is preserved under
+[`docs/benchmarks/2026-12-09/`](benchmarks/2026-12-09/evaluation.json), not inside
+the immutable selected-model bundle. It contains raw serial receipts and
+warmups, derived per-prompt statistics, phase-labeled CSV, firmware/toolchain
+provenance and the acquisition instrumentation patch. The
+[device report](DEVICE_EVALUATION.md) summarizes measured timing and memory
+diagnostics; the [protocol](BENCHMARKING.md) defines their scopes and reproduction.
+Electrical energy and exact total application peak RAM remain unmeasured.
+
+Packaged `MODEL_CARD.md`, training samples and hash manifests describe their
+original experiment-time state. Keep them byte-exact even where they record that
+no physical-board check had yet been performed. Later board evidence supplements
+those historical records; it does not change their hashes or training results.

@@ -168,6 +168,7 @@ static void blink(uint8_t g) {
 }
 
 // Emit one token to every active output (serial always; panel when enabled).
+static uint32_t serial_dropped_tokens = 0, serial_dropped_bytes = 0;
 static void emit(int tok) {
   if (tok >= VOCAB_N) return;
   const unsigned char *bytes = VOCAB_BLOB + VOCAB_OFF[tok];
@@ -176,6 +177,7 @@ static void emit(int tok) {
   // standalone gadget on the display), skip the write instead of stalling the
   // whole generation once the TX buffer fills.
   if ((int)Serial.availableForWrite() >= len) Serial.write(bytes, len);
+  else { ++serial_dropped_tokens; serial_dropped_bytes += len; }
 #if USE_DISPLAY
   display_puts(bytes, len);
 #endif
@@ -184,14 +186,21 @@ static void emit(int tok) {
 // A new session always starts at position zero.  llm_forward overwrites the KV
 // entries it can attend to, so no cache clear is needed between prompts.
 static void generate(const char *prompt) {
+  // Request timing starts after the complete serial line has been received.
+  // It excludes host/USB transport and the metrics report printed below.
+  const int64_t request_start = esp_timer_get_time();
+  const size_t internal_free_before = heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
+  const size_t psram_free_before = heap_caps_get_free_size(MALLOC_CAP_SPIRAM);
   if (strstr(prompt, RESERVED_SPECIAL) != NULL) {
     Serial.printf("(reserved token %s is not allowed)\n", RESERVED_SPECIAL);
     return;
   }
 
   uint16_t ids[BTK_MAX_INPUT_BYTES];
+  const int64_t tokenize_start = esp_timer_get_time();
   int n_prompt = bpe_encode_utf8(&tokenizer, prompt, ids,
                                            (int)(sizeof(ids) / sizeof(ids[0])));
+  const int64_t tokenize_us = esp_timer_get_time() - tokenize_start;
   if (n_prompt == BTK_ERR_INVALID_UTF8) {
     Serial.println("(prompt must be valid UTF-8)");
     return;
@@ -213,6 +222,8 @@ static void generate(const char *prompt) {
 
   Serial.print("A: ");
   Serial.print(prompt);
+  serial_dropped_tokens = 0;
+  serial_dropped_bytes = 0;
 #if USE_DISPLAY
   // display_begin() leaves the optional panel unavailable when its I2C probe
   // fails. display_puts() handles that state, but display_home() dereferences
@@ -225,16 +236,22 @@ static void generate(const char *prompt) {
 
   int pos = 0, tok = 0;
   uint16_t generated[STORY_GENERATE_TOKENS];
+  uint32_t itl_us[STORY_GENERATE_TOKENS];
   uint32_t rng = story_prompt_seed(prompt);
+  const int64_t prefill_start = esp_timer_get_time();
   for (int i = 0; i < n_prompt; i++) {
     llm_forward(&model, ids[i], pos++, &s);
     // A valid prompt can contain 56 tokens, several seconds of inference.
     // Yield during priming as well as decoding so the Arduino task WDT is fed.
     if ((i & 7) == 7) delay(0);
   }
+  const int64_t prefill_us = esp_timer_get_time() - prefill_start;
 
   llm_profile_reset(&s);
   int64_t decode_us = 0;
+  int64_t sampling_us = 0, output_us = 0;
+  int64_t first_token_us = -1, previous_token_ready = 0;
+  const char *stop_reason = "max_tokens";
   int64_t t_start = esp_timer_get_time();
   int decoded = 0;
   for (int step = 0; step < STORY_GENERATE_TOKENS && pos < model.c.seq_len;
@@ -242,16 +259,25 @@ static void generate(const char *prompt) {
     // EOT ends a training document. Suppress it only at the beginning so a
     // weak model cannot turn an interactive prompt into a one-word story.
     int forbidden = step < STORY_MIN_GENERATE_TOKENS ? VOCAB_EOT : -1;
+    const int64_t sample_start = esp_timer_get_time();
     tok = story_sample_top_k(s.logits, model.out_vocab, STORY_TOP_K,
                              STORY_TEMPERATURE, &rng, generated, decoded,
                              STORY_NO_REPEAT_NGRAM, forbidden);
+    const int64_t token_ready = esp_timer_get_time();
+    sampling_us += token_ready - sample_start;
     if (tok < 0) {
+      stop_reason = "sampling_error";
       Serial.println("\n(sampling found no permitted token)");
       break;
     }
-    if (tok == VOCAB_EOT) break;
+    if (tok == VOCAB_EOT) { stop_reason = "eot"; break; }
+    if (!decoded) first_token_us = token_ready - request_start;
+    else itl_us[decoded - 1] = (uint32_t)(token_ready - previous_token_ready);
+    previous_token_ready = token_ready;
+    const int64_t output_start = esp_timer_get_time();
     emit(tok);
     blink((step & 1) ? 40 : 8);
+    output_us += esp_timer_get_time() - output_start;
 
     int64_t d0 = esp_timer_get_time();
     llm_forward(&model, tok, pos++, &s);
@@ -261,6 +287,11 @@ static void generate(const char *prompt) {
     if ((step & 7) == 0) delay(0);  // feed the task WDT ~every 8 tokens
   }
   int64_t total_us = esp_timer_get_time() - t_start;
+  const int64_t request_us = esp_timer_get_time() - request_start;
+  if (decoded < STORY_GENERATE_TOKENS && pos >= model.c.seq_len &&
+      strcmp(stop_reason, "max_tokens") == 0) stop_reason = "context";
+  const size_t internal_free_after = heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
+  const size_t psram_free_after = heap_caps_get_free_size(MALLOC_CAP_SPIRAM);
 
   Serial.printf("\n\n--- %d tokens in %.2f s ---\n", decoded, total_us / 1e6);
   if (decoded) {
@@ -276,6 +307,30 @@ static void generate(const char *prompt) {
                   s.profile.ffn_us / count, s.profile.ple_us / count,
                   s.profile.head_us / count);
   }
+  // Exact integer times are authoritative; legacy human-readable timings above
+  // retain their old scope. ITL is sampled-ready to sampled-ready, not forward()
+  // latency. The loop deliberately retains its final forward pass for parity.
+  Serial.printf("METRICS {\"schema_version\":1,\"prompt_tokens\":%d,\"generated_tokens\":%d,"
+                "\"tokenize_us\":%lld,\"prefill_us\":%lld,\"ttft_us\":",
+                n_prompt, decoded, (long long)tokenize_us, (long long)prefill_us);
+  if (first_token_us >= 0) Serial.printf("%lld", (long long)first_token_us);
+  else Serial.print("null");
+  Serial.printf(",\"decode_loop_us\":%lld,\"forward_us\":%lld,\"sampling_us\":%lld,"
+                "\"output_us\":%lld,\"request_us\":%lld,\"stop_reason\":\"%s\",\"itl_us\":[",
+                (long long)total_us, (long long)decode_us, (long long)sampling_us,
+                (long long)output_us, (long long)request_us, stop_reason);
+  for (int i = 0; i + 1 < decoded; i++) {
+    Serial.printf("%s%u", i ? "," : "", (unsigned)itl_us[i]);
+  }
+  Serial.printf("],\"internal_free_before_bytes\":%u,\"internal_free_after_bytes\":%u,"
+                "\"internal_min_free_bytes\":%u,\"psram_free_before_bytes\":%u,"
+                "\"psram_free_after_bytes\":%u,\"psram_min_free_bytes\":%u,"
+                "\"serial_dropped_tokens\":%u,\"serial_dropped_bytes\":%u}\n",
+                (unsigned)internal_free_before, (unsigned)internal_free_after,
+                (unsigned)heap_caps_get_minimum_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT),
+                (unsigned)psram_free_before, (unsigned)psram_free_after,
+                (unsigned)heap_caps_get_minimum_free_size(MALLOC_CAP_SPIRAM),
+                (unsigned)serial_dropped_tokens, (unsigned)serial_dropped_bytes);
 #if USE_DISPLAY
   if (display_present && decoded)
     display_stats(decoded * 1e6f / decode_us, decode_us / 1000.0f / decoded);
@@ -386,6 +441,26 @@ void setup() {
                   (unsigned)model.image_bytes, fp,
                   (unsigned)(sram_used + STATIC_SRAM_BYTES),
                   psram_used / 1048576.0);
+    bool has_display = false;
+#if USE_DISPLAY
+    has_display = display_present;
+#endif
+    Serial.printf("DEVICE {\"schema_version\":1,\"model_bytes\":%u,\"model_fnv1a32\":\"%08x\","
+                  "\"cpu_mhz\":%u,\"flash_bytes\":%u,\"psram_bytes\":%u,"
+                  "\"managed_sram_bytes\":%u,\"managed_psram_bytes\":%u,"
+                  "\"internal_free_bytes\":%u,\"internal_min_free_bytes\":%u,"
+                  "\"psram_free_bytes\":%u,\"psram_min_free_bytes\":%u,"
+                  "\"display_present\":%s,\"worker_cores\":%d,\"profile_enabled\":true,"
+                  "\"sdk_version\":\"%s\"}\n",
+                  (unsigned)model.image_bytes, fp, (unsigned)ESP.getCpuFreqMHz(),
+                  (unsigned)ESP.getFlashChipSize(), (unsigned)ESP.getPsramSize(),
+                  (unsigned)(sram_used + STATIC_SRAM_BYTES), (unsigned)psram_used,
+                  (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT),
+                  (unsigned)heap_caps_get_minimum_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT),
+                  (unsigned)heap_caps_get_free_size(MALLOC_CAP_SPIRAM),
+                  (unsigned)heap_caps_get_minimum_free_size(MALLOC_CAP_SPIRAM),
+                  has_display ? "true" : "false", model.head_matvec == matvec_par ? 2 : 1,
+                  ESP.getSdkVersion());
   }
   Serial.printf("free: sram %.0f KB | psram %.2f MB\n\n",
                 heap_caps_get_free_size(MALLOC_CAP_INTERNAL) / 1024.0,

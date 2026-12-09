@@ -4,7 +4,7 @@
   <img src="docs/assets/historinhas-logo.png" alt="Historinhas: an open storybook microchip" width="240">
 </p>
 
-Historinhas is a compact Portuguese PLE language model targeting the
+Historinhas is a compact Portuguese PLE language model running on the
 **ESP32-S3 N16R8: 16 MB flash and 8 MB PSRAM**. This repository ships the selected
 INT4 model, its exact tokenizer, inference firmware, and deployment tools.
 **You do not need a dataset, model training, or weight export to deploy it.**
@@ -13,10 +13,15 @@ There is one supported deployment model. Earlier experimental variants are not
 deployment choices. The best FP32 teacher and the student's training checkpoint
 are preserved for research, not required on the microcontroller.
 
-**Limits:** sampled validation and host checks are available. Physical board boot,
-peak application RAM, tokens/s, latency and energy have not been validated in this
-experiment. Two recorded generations stopped immediately or after an ellipsis;
-low perplexity does not establish satisfactory story quality.
+**Measured on hardware:** physical boot and serial generation passed on December
+9, 2026: **4.791 generation tokens/s** across three prompts and 15 measured
+requests. See the [results below](#measured-esp32-s3-performance) and the
+[full device report](docs/DEVICE_EVALUATION.md). This is a measured workload
+aggregate, not a guaranteed rate for every prompt.
+
+**Limits:** electrical energy, exact total application RAM peak and narrative
+quality have not been validated. Successful generation and low perplexity do not
+establish coherent, safe or age-appropriate stories.
 
 ## Selected model
 
@@ -38,6 +43,49 @@ training states of the same architecture, not alternative deployment releases.
 Weights are in **Git LFS**; tokenizer, reports and hashes are ordinary Git files.
 See [model storage](models/README.md) and [the manifest](models/manifest.json).
 Datasets, intermediate checkpoints and generated build outputs remain ignored.
+
+## Measured ESP32-S3 performance
+
+Evaluation on **December 9, 2026**, using one ESP32-S3 at **240 MHz**, two
+inference cores, detected 16 MiB flash / 8 MiB PSRAM, and no detected OLED.
+Profiling was enabled. Five USB-reset passes each ran a three-prompt warmup round
+and then the same three measured prompts: **15 measured requests**, **15 warmup
+requests excluded from statistics**, and **1,890 generated tokens**. All requests
+completed, with stable text for each prompt and no reported skipped serial writes.
+
+| Prompt | Input tokens | Generated tokens | Generation tok/s | TTFT median (ms) | Request median (s) |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| P1 | 2 | 83 | 6.093 | 216.480 | 13.847 |
+| P2 | 7 | 200 | 4.105 | 745.049 | 49.500 |
+| P3 | 18 | 95 | 5.738 | 1921.341 | 18.489 |
+
+- **P1:** `Era uma vez`.
+- **P2:** `Na floresta, uma menina encontrou uma chave dourada.`
+- **P3:** `João e sua irmã chegaram à praça para brincar. Lá, encontraram um pássaro que não conseguia voar. Eles decidiram`
+
+Token counts are per request. P1 and P3 stopped at EOT; P2 reached the **200-token
+generation limit** in all five measurements, so its continuation was truncated.
+Generation tok/s uses the complete post-prefill loop; the aggregate rate is
+**4.791 tok/s**, or **4.623 tok/s** when tokenization and prefill are included in
+the denominator. These are total-token / total-time ratios, not average row rates.
+
+**TTFT** is firmware time from accepting the complete prompt to the first sampled
+token ready, before serial output. **Request latency** ends after generation.
+Both exclude boot, model staging and host/USB transport. Medians use five requests
+per prompt; p95, inter-token distributions and precise boundaries are in the
+[measured report](docs/DEVICE_EVALUATION.md) and [protocol](docs/BENCHMARKING.md).
+
+The model's explicit allocation counters reported **5,416,128 bytes of PSRAM**
+and **29,320 bytes of managed SRAM**. Free heap at measured request boundaries was
+298,840 internal bytes and 2,856,568 PSRAM bytes. These are allocation/heap
+diagnostics, **not total application peak RAM**. **Power, energy, mJ/token and
+tokens/J are not measured**: no external voltage/current instrument was used.
+
+Evidence: [raw serial receipts and metadata](docs/benchmarks/2026-12-09/evaluation.json),
+[per-prompt statistics](docs/benchmarks/2026-12-09/derived.json),
+[all requests as CSV](docs/benchmarks/2026-12-09/requests.csv), and
+[firmware provenance](docs/benchmarks/2026-12-09/provenance.json).
+To repeat this exact prompt suite, use [step 5](#5-reproduce-the-device-benchmark).
 
 ## Architecture diagrams
 
@@ -173,9 +221,38 @@ The prompt may contain at most 512 UTF-8 bytes and must leave room in the model
 context for up to 200 generated tokens. `<|endoftext|>` is reserved and cannot
 be entered literally.
 
-The banner above describes the implemented interface, not an observed boot in
-this experiment. Close the serial monitor before flashing. Without a detected
-OLED panel the firmware keeps the serial interface.
+The interface above was also observed in the connected-board evaluation.
+Close the serial monitor before flashing or benchmarking. Panel-free serial
+operation was verified; a connected OLED was not evaluated.
+
+## 5. Reproduce the device benchmark
+
+The collector saves raw serial output, checks the selected model fingerprint,
+and reports prefill, first-token and request latency, generation tokens/s,
+inter-token distributions and heap diagnostics. Energy is explicitly not measured
+without an external instrument. This lightweight command does not install the
+training stack or flash the board:
+
+```bash
+uv run --no-project --with 'pyserial==3.5' python scripts/benchmark_device.py \
+  --port /dev/ttyACM0 --passes 5 --warmup 1 \
+  --prompt 'Era uma vez' \
+  --prompt 'Na floresta, uma menina encontrou uma chave dourada.' \
+  --prompt 'João e sua irmã chegaram à praça para brincar. Lá, encontraram um pássaro que não conseguia voar. Eles decidiram' \
+  --out runs/device-evaluation.json
+```
+
+`--warmup 1` means one complete three-prompt warmup round per boot, followed by
+three measured requests. The five passes reset the board independently; they
+are not power cycles. Close the serial monitor first. Without `--prompt`, the
+collector benchmarks only `Era uma vez`, not the full workload above.
+
+Use a new output path for each run. To reject changes in model identity or
+generated text against the archived evaluation, add
+`--baseline docs/benchmarks/2026-12-09/evaluation.json` to the command above.
+Rejected runs also save their available raw output for diagnosis. See the
+[full protocol](docs/BENCHMARKING.md) for timeout settings, metric definitions,
+small-sample limitations and the external-instrument energy procedure.
 
 ## Included deployment inputs
 
@@ -189,11 +266,15 @@ OLED panel the firmware keeps the serial interface.
 | Board, framework and library configuration | `firmware/historinhas/platformio.ini` |
 | Model/application flash map | `firmware/historinhas/partitions.csv` |
 | Host validation, compilation and flashing | `scripts/deploy_pio.sh`, `scripts/deploy.sh` |
+| Serial benchmark collector | `scripts/benchmark_device.py` |
+| Physical-device report and acquisition protocol | `docs/DEVICE_EVALUATION.md`, `docs/BENCHMARKING.md` |
+| Raw device receipts, CSV and provenance | `docs/benchmarks/2026-12-09/` |
 
 All project-specific deployment inputs are included. External SDKs are pinned
 dependencies downloaded on first use, not vendored copies. No intermediate
-training run is required. Storage fit and successful compilation do not prove
-physical boot, peak application RAM, useful stories or runtime performance.
+training run is required. Storage fit and successful compilation alone do not
+prove physical boot or runtime performance; the connected-board evidence above
+is separate. It does not establish exact total RAM peak or useful story quality.
 
 ## Research and training
 
@@ -214,6 +295,8 @@ Old experiment outputs are not part of the supported deployment workflow.
 | `esptool not found` | Install `esptool` or `esptool.py`, or configure `ARDUINO_DATA_DIR` for an Arduino-managed installation. |
 | Only firmware uploaded, model missing | Use `scripts/deploy_pio.sh`; application upload alone does not write the model partition. |
 | Build passes but board does not boot | Check N16R8 hardware, partition table, PSRAM configuration and serial logs; host validation is not physical acceptance. |
+| Printed `ms/token` is not the reciprocal of tok/s | The legacy console uses forward-only latency but complete-loop throughput. Use structured `METRICS` and the benchmark report for consistent scopes. |
+| Benchmark rejected or times out | Close other serial monitors; inspect the saved receipt for model mismatch, incomplete output or skipped serial writes. Do not treat a partial receipt as a successful measurement. |
 
 ## Additional documentation
 
@@ -223,5 +306,7 @@ Old experiment outputs are not part of the supported deployment workflow.
 - [Selected model and measured limits](docs/DISTILLED_MODEL.md)
 - [Flashing and operation](docs/FLASHING.md)
 - [Executed board-free deployment checks](docs/DEPLOYMENT_CHECK.md)
+- [Measured ESP32 evaluation](docs/DEVICE_EVALUATION.md)
+- [Device benchmarking and energy protocol](docs/BENCHMARKING.md)
 - [Flash layout](docs/FLASH_LAYOUT.md)
 - [UTF-8 tokenizer contract](docs/TOKENIZER_UTF8.md)

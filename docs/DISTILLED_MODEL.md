@@ -23,7 +23,7 @@ The `lsq4k` suffix denotes the **training budget**, not the selected update.
 | Completed cumulative learned-scale budget | 4,000 |
 | New continuation updates completed | 3,000 |
 | New continuation updates in selected weights | 2,600 |
-| Physical ESP32 verification | Not performed |
+| Physical ESP32 verification | Boot and serial generation verified December 9, 2026; [device evaluation](DEVICE_EVALUATION.md) |
 
 The saved validation-selected best at update 3,600 was exported, not the final
 update-4,000 state. The binary contains the distilled student's weights and
@@ -97,7 +97,9 @@ narrative improvement. Both new illustrative prompts stopped almost immediately
 
 The image fits the 15,073,280-byte model partition with **36,404 bytes** left.
 Host accounting requests **5,416,128 bytes** of explicit model PSRAM, excluding
-firmware-wide heaps and overhead. Physical memory fit and latency are unmeasured.
+firmware-wide heaps and overhead. Subsequent connected-board execution and
+timing are documented in the [device evaluation](DEVICE_EVALUATION.md); exact
+total application peak RAM and electrical energy remain unmeasured.
 Packed C golden logits passed (printed maximum error 0.00002) and int8 staging
 passed with zero failures. On a separate first-32-window sample, Python/C
 FP32-activation CE agrees: Python CE 5.0014777183532715 / PPL
@@ -141,4 +143,5 @@ environment, not just the older base revision's exporter. See
 scales; no old clipping sidecar or recalculation should replace them. Output paths
 must be new: preserve immutable selected evidence. None of this is needed for
 deployment, which uses the supplied binary. Compilation and host gates do not
-establish physical boot, runtime fit or throughput.
+establish physical boot, runtime fit or throughput; the subsequent
+[connected-device evaluation](DEVICE_EVALUATION.md) supplies separate evidence.

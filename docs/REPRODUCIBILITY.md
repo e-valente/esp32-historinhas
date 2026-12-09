@@ -15,6 +15,30 @@ For all preserved training states as well, run `git lfs pull` followed by
 Frozen `public_remote_release: false` records packaging-time status, not current
 remote availability. Preserve evidence hashes rather than updating that field.
 
+## Reproduce the physical-device evaluation
+
+The selected model subsequently ran on a connected ESP32-S3 on December 9, 2026.
+Follow the [benchmark protocol](BENCHMARKING.md) or
+[README step 5](../README.md#5-reproduce-the-device-benchmark) for the exact
+three-prompt suite, five reset passes and one full warmup suite per boot. The
+[measured report](DEVICE_EVALUATION.md) records the observed configuration and
+separates 15 measured requests from 15 warmups. No retraining, model export or
+electrical-power estimate is involved.
+
+Evidence under [`docs/benchmarks/2026-12-09/`](benchmarks/2026-12-09/evaluation.json)
+includes raw output, generated text, the exact integer-microsecond metrics,
+derived statistics, CSV and source/binary provenance. Use the same prompts with
+`--baseline docs/benchmarks/2026-12-09/evaluation.json` and a new `--out` path to
+enforce model/text consistency on a repeat. Timing variation is expected;
+matching generated text alone is not a claim of identical latency.
+
+The archived `instrumentation.patch` and source hashes identify acquisition-time
+changes relative to the recorded Git base. They are separate from the training
+bundle's `source.diff`; do not apply either blindly to an already updated tree.
+Offline tests reparse the saved serial output and reconstruct the summaries/CSV
+without opening a serial port. Physical timing, however, requires a real board;
+electrical energy additionally requires a suitably connected external instrument.
+
 ## Research provenance, not a deployment prerequisite
 
 The [selected model record](DISTILLED_MODEL.md) describes the FP32 teacher,
@@ -49,5 +73,8 @@ recalculate the scales or overwrite immutable selected artifacts. Re-exporting
 is optional: the ready-to-use `model.bin` is already included.
 
 Host checks and compilation establish neither physical boot nor total runtime
-memory fit or throughput. Preserved illustrative generations ended at EOT or
-an ellipsis; satisfactory story quality is not established.
+memory fit or throughput on their own. The later device evaluation supplies
+separate boot/generation/timing evidence, not a narrative-quality score. Historical
+model-export generations ended at EOT or an ellipsis; the current firmware uses
+the sampling policy recorded in the device report. Satisfactory story quality
+is not established by either perplexity or performance measurements.

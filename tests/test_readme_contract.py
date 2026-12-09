@@ -1,5 +1,6 @@
 """Keep the public quick start focused on the supplied deployment artifact."""
 from pathlib import Path
+import json
 import re
 import unittest
 
@@ -39,6 +40,40 @@ class ReadmeContractTests(unittest.TestCase):
         self.assertIn('have not been validated', self.text)
         self.assertIn('No GPU or dataset is needed', self.text)
         self.assertIn('first use', self.text)
+
+    def test_readme_highlights_measured_device_results_from_archived_receipt(self):
+        evidence = json.loads((ROOT / 'docs/benchmarks/2026-12-09/derived.json').read_text())
+        self.assertIn('## Measured ESP32-S3 performance', self.text)
+        self.assertLess(self.text.index('## Measured ESP32-S3 performance'),
+                        self.text.index('## Requirements'))
+        self.assertIn(f"**{evidence['summary']['generation_tok_per_s']:.3f} generation tokens/s**", self.text)
+        for entry in evidence['per_prompt']:
+            summary = entry['summary']
+            row = (f"| {entry['id']} | {entry['prompt_tokens_per_request']} | "
+                   f"{entry['generated_tokens_per_request']} | "
+                   f"{summary['generation_tok_per_s']:.3f} | "
+                   f"{summary['ttft_us']['median'] / 1000:.3f} | "
+                   f"{summary['request_us_stats']['median'] / 1e6:.3f} |")
+            self.assertIn(row, self.text)
+        for target in ('docs/benchmarks/2026-12-09/evaluation.json',
+                       'docs/benchmarks/2026-12-09/requests.csv'):
+            self.assertIn(target, self.text)
+
+    def test_readme_benchmark_command_reproduces_full_archived_prompt_suite(self):
+        evidence = json.loads((ROOT / 'docs/benchmarks/2026-12-09/derived.json').read_text())
+        self.assertIn('--passes 5 --warmup 1', self.commands)
+        for prompt in evidence['configuration']['prompts']:
+            self.assertIn(f"--prompt '{prompt}'", self.commands)
+        for term in ('warmup', 'TTFT', '200-token', 'not measured'):
+            self.assertIn(term, self.text)
+
+    def test_current_artifact_docs_separate_board_evidence_from_frozen_bundle(self):
+        artifacts = (ROOT / 'docs/MODEL_ARTIFACTS.md').read_text()
+        reproducibility = (ROOT / 'docs/REPRODUCIBILITY.md').read_text()
+        self.assertNotIn('Physical board operation and satisfactory\nstory generation have not been established', artifacts)
+        for text in (artifacts, reproducibility):
+            self.assertIn('DEVICE_EVALUATION.md', text)
+            self.assertIn('benchmarks/2026-12-09/', text)
 
 
 if __name__ == '__main__':

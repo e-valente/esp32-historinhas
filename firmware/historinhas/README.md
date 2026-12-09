@@ -28,12 +28,13 @@ discovery, esptool, upload or a board. Outputs include `firmware.bin` and
 
 Firmware upload alone does not install the separate model partition. Use the
 complete deployment script for first installation. The OLED is optional: code
-probes for the panel and continues without it. Physical operation, including
-panel-free boot, memory fit and throughput, has not been verified.
+probes for the panel and continues without it. Panel-free serial operation was
+verified on December 9, 2026; see the [device evaluation](../../docs/DEVICE_EVALUATION.md)
+for measured timings, memory diagnostics and remaining limits.
 
 After flashing, check the boot byte count and fingerprint against the deployment
-receipt, then use the serial console at 115200 baud. The expected interface is
-shown below, not a captured physical boot log:
+receipt, then use the serial console at 115200 baud. An abbreviated interface is
+shown below; the evaluation retains complete captured physical logs:
 
 ```text
 === ESP32-S3 PLE Historinhas pt_BR ===
@@ -44,6 +45,13 @@ READY> send a UTF-8 prompt; up to 200 tokens will be generated
 A prompt can contain at most 512 UTF-8 bytes and must leave room for 200
 generated tokens in the context. Sampling is deterministic top-k with repeated
 4-grams blocked. `<|endoftext|>` is reserved.
+
+The boot `DEVICE` JSON records detected hardware and runtime configuration.
+Per-request `METRICS` JSON records integer-microsecond timing boundaries,
+inter-token intervals, skipped serial-output counters, and heap diagnostics.
+The legacy human-readable timing lines remain available. Read the
+[benchmark protocol](../../docs/BENCHMARKING.md) before interpreting these fields:
+forward-only latency is not the reciprocal of complete-loop throughput.
 
 See [flashing](../../docs/FLASHING.md) and the
 [flash layout](../../docs/FLASH_LAYOUT.md) for deployment details.

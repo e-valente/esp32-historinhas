@@ -1,0 +1,82 @@
+{
+  "recorded_at_utc": "2026-12-09T13:18:51.265196+00:00",
+  "files": {
+    "firmware/historinhas/historinhas.ino": {
+      "bytes": 21462,
+      "sha256": "bf2a6b90b02255c8810103420f32775f923c7f67a340ce7d0b2a8ffde7828521"
+    },
+    "firmware/historinhas/platformio.ini": {
+      "bytes": 1299,
+      "sha256": "6ad71fbc1b75b8ec302db7c6c3aede84df170c34d99daddddce41e9fd151c0bb"
+    },
+    "firmware/historinhas/pio_src/main.cpp": {
+      "bytes": 119,
+      "sha256": "d43c1762cc58d065bc0c6cecb5e11bec79c31e3861b5c0f14cd4d01cb77b7b25"
+    },
+    "firmware/historinhas/partitions.csv": {
+      "bytes": 471,
+      "sha256": "51ae81e80bb5996cc3a1e32ea6df1514174db4eddb665d6183282cf80320a8d5"
+    },
+    "firmware/historinhas/story_sampler.h": {
+      "bytes": 4016,
+      "sha256": "c3bcc9cb75d9603d9e0fd33540147f076e452a612b27dd530ea27d30f0f51ea4"
+    },
+    "firmware/historinhas/display.h": {
+      "bytes": 6169,
+      "sha256": "5b538ca40161df750b3ba9b5bd5d95c43f8d9085ae5d2b5f5a8e800ff6c3f4f8"
+    },
+    "runtime/llm.h": {
+      "bytes": 22201,
+      "sha256": "866756e03a06e03862930c74e148791f645acac70c00108fff449901dfa291cf"
+    },
+    "runtime/bpe_tokenizer.h": {
+      "bytes": 7905,
+      "sha256": "c281347c3e6ef7d7df8dbc7262288e592e98e877e5ecce2c6439947516c0cf19"
+    },
+    "firmware/historinhas/generated/vocab.h": {
+      "bytes": 1407513,
+      "sha256": "87738081f919f3f5b65592055022098af9f45b68ea79266a30604f73922820f9"
+    },
+    "firmware/historinhas/generated/tokenizer_encoder.h": {
+      "bytes": 618822,
+      "sha256": "d070d6205c38fc6eb0ef0f6272016fb1b94f4a77e8598c1ad32f2dcfd321503f"
+    },
+    "scripts/benchmark_device.py": {
+      "bytes": 24040,
+      "sha256": "aaf4fed7620aecad8583898327c08e00aaed1fd6c592be6957beca0fe55559e9"
+    },
+    "firmware/historinhas/.pio/build/n16r8/firmware.bin": {
+      "bytes": 1059776,
+      "sha256": "580e444676c480b824b7b2eb97eefa53c36305e3666ca4a2b22c97c1510e2ac9"
+    },
+    "firmware/historinhas/.pio/build/n16r8/firmware.elf": {
+      "bytes": 9235192,
+      "sha256": "00a3785ef1a7840a85e9466cd0650a32007ff3a67978d983a8fcd7e28c41fcf8"
+    }
+  },
+  "deployment": {
+    "command": "pio run -d firmware/historinhas -e n16r8 -t upload --upload-port /dev/ttyACM0",
+    "result": "SUCCESS; esptool verified hashes of written application/bootloader/partition images; no model partition write",
+    "post_upload_readback": "Observed DEVICE boot telemetry and control generation in instrumented-control.json; fingerprint 0816e63c",
+    "runtime_identity_limit": "Source and local binary hashes plus verified upload; firmware binary hash is not reported by the running application."
+  },
+  "toolchain": {
+    "platformio_core": "6.2.0",
+    "platform": "55.3.39+sha.cbc3349",
+    "arduino_esp32": "3.3.10",
+    "esp_idf": "5.5.4",
+    "xtensa_toolchain": "14.2.0+20260121",
+    "esptool": "5.3.0"
+  },
+  "linker_report": {
+    "program_bytes": 1059370,
+    "application_partition_bytes": 1572864,
+    "static_ram_bytes": 41732,
+    "static_ram_budget_bytes": 327680,
+    "scope": "linker accounting, not total runtime application memory"
+  },
+  "energy": {
+    "status": "not_measured",
+    "reason": "User confirmed no external power instrument available."
+  }
+}

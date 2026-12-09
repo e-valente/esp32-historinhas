@@ -18,6 +18,12 @@ it is not the best unquantized teacher. The INT4 evaluation reconstructs the sto
 weights and uses FP32 activations. These are sampled validation results, not an
 independent test set, a narrative-quality benchmark or physical board validation.
 
+Subsequent physical boot, serial generation, timing and heap diagnostics for the
+selected INT4 model are documented in the [device evaluation](../docs/DEVICE_EVALUATION.md).
+Its raw receipts live separately under `docs/benchmarks/2026-12-09/`; they do not
+modify the immutable weight bundle, sampled validation scores or hash manifest.
+Electrical energy and exact total application peak RAM remain unmeasured.
+
 ## Retrieve and verify
 
 For deployment only, install Git LFS on the client and retrieve just the selected

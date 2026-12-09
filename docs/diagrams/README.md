@@ -1,8 +1,9 @@
 # Architecture diagrams
 
-These diagrams describe the selected distilled INT4 Historinhas architecture and intended deployment,
-not verified execution on a board. Each diagram is stored
-in two forms:
+These diagrams describe the selected distilled INT4 Historinhas architecture
+and deployment flow. They are design illustrations, not measurement receipts;
+physical execution and timings are documented separately in the
+[device evaluation](../DEVICE_EVALUATION.md). Each diagram is stored in two forms:
 
 - `.drawio`: editable source for draw.io / diagrams.net.
 - `.svg`: rendered version embedded by the documentation and viewable on GitHub.
@@ -31,7 +32,7 @@ consistent with `firmware/historinhas/partitions.csv`,
 deployment bundle; teacher/master checkpoints are training provenance, not
 alternative deployments. See [flashing](../FLASHING.md) for clone, LFS hydration
 and board-free compilation. Diagram arrows describe intended data flow, not
-physical board verification.
+physical board verification; use the measured report for that evidence.
 
 ## Previews
 

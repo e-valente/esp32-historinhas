@@ -1,0 +1,60 @@
+{
+  "model": "historinhas",
+  "fingerprint": "0816e63c",
+  "passes": [
+    {
+      "banner": [
+        "ESP-ROM:esp32s3-20210327",
+        "Build:Mar 27 2021",
+        "rst:0x15 (USB_UART_CHIP_RESET),boot:0x8 (SPI_FAST_FLASH_BOOT)",
+        "Saved PC:0x40378e02",
+        "SPIWP:0xee",
+        "mode:DIO, clock div:1",
+        "load:0x3fce2820,len:0x10cc",
+        "load:0x403c8700,len:0xc2c",
+        "load:0x403cb700,len:0x30c0",
+        "entry 0x403c88b8",
+        "",
+        "=== ESP32-S3 PLE Historinhas pt_BR ===",
+        "model: Vin=32768 Vout=32768 D=96 L=6 H=4 F=66 P=128  (mapped 15.1 MB)",
+        "[  1524][I][esp32-hal-i2c-ng.c:112] i2cInit(): Initializing I2C Master: num=0 sda=18 scl=46 freq=100000",
+        "no display answering; serial only",
+        "norms  -> SRAM   20 vectors",
+        "hot set-> SRAM   21128 B dynamic + 8192 B static = 29320 B managed",
+        "weights-> PSRAM  44 tensors int8, 5.17 MB allocated",
+        "build: bytes=15036876 fp=0816e63c sram=29320B psram=5.17MB",
+        "free: sram 293 KB | psram 2.72 MB",
+        "",
+        "sampling: top-k=20 temperature=0.60 no-repeat=4",
+        "READY> send a UTF-8 prompt; up to 200 tokens will be generated"
+      ],
+      "fingerprint": "0816e63c",
+      "rows": [
+        {
+          "prompt": "Era uma vez",
+          "answer": "Era uma vez! Ela voou por todas as montanhas l\u00e1 embaixo. Ela viu o mundo l\u00e1 de cima! \u201cOl\u00e1!\u201d, disse Dona Rosa. \"O que voc\u00ea faz de espera?\u201d A flor sorriu. \u201cOl\u00e1, senhor! Voc\u00ea parece muito feliz!\u201d Ela deu a Lila uma pequena flor, que nunca tinha visto uma flor sozinha. A flor, aos poucos, come\u00e7ou a crescer, e Lila, com seu jeitinho, ela podia ver a flor. Ela come\u00e7ou a sorrir para Lila, mas percebeu que a flor, o ato de dar alegria e alegria, uma linda flor. Ele entendeu que ter amigos e compartilhar faz bem para o cora\u00e7\u00e3o!",
+          "tokens": 83,
+          "ms": 14460,
+          "complete": true,
+          "tok_per_s": 5.74,
+          "ms_per_token": 110.0,
+          "profile": {
+            "input_ms": 2.4,
+            "attn_ms": 13.8,
+            "ffn_ms": 7.3,
+            "ple_ms": 7.2,
+            "head_ms": 79.4
+          }
+        }
+      ],
+      "port": "/dev/ttyACM0"
+    }
+  ],
+  "summary": {
+    "tokens": 83,
+    "ms": 14460,
+    "ms_per_token": 174.21686746987953,
+    "tok_per_s": 5.739972337482711,
+    "median_ms_per_pass": 14460
+  }
+}

@@ -3,8 +3,9 @@
 The sole deployment bundle is `artifacts/versions/v1-distilled-int4-lsq4k/`,
 containing the selected distilled INT4 model and its exact tokenizer. No
 retraining, dataset, PyTorch, CUDA, `uv sync`, or model re-export is required.
-Physical ESP32 execution has not been verified; host gates and compilation do
-not establish board behavior.
+Physical serial execution is documented in the [device evaluation](DEVICE_EVALUATION.md).
+Host gates and compilation alone do not establish board behavior; each new board
+and firmware configuration still needs connected-device acceptance.
 
 ## Clone and retrieve deployment weights
 
@@ -60,8 +61,8 @@ generating the headers.
 ## Flash when hardware acceptance is intended
 
 Use an ESP32-S3 N16R8 with 16 MiB flash and 8 MiB OPI PSRAM. An OLED is optional:
-firmware probes for the panel and continues without it. This is source behavior,
-not a physical no-panel test result. Connect hardware only when ready to write:
+firmware probes for the panel and continues without it; panel-free serial
+operation was verified in the device evaluation. Connect hardware only when ready to write:
 
 ```bash
 PORT=/dev/ttyACM0 scripts/deploy_pio.sh
@@ -80,6 +81,7 @@ the clone-to-build path above.
 
 After flashing, open the serial console at 115200 baud. Compare the device's
 model byte count and FNV-1a fingerprint with the deployment receipt. Send one
-UTF-8 prompt per line. Successful boot, physical memory fit and latency still
-need connected-board acceptance. Preserved illustrative samples ended at EOT or
-an ellipsis; satisfactory story generation is not established.
+UTF-8 prompt per line. For repeatable timing and memory diagnostics, follow the
+[benchmark protocol](BENCHMARKING.md) and compare with the
+[measured report](DEVICE_EVALUATION.md). Preserved model-export samples ended at
+EOT or an ellipsis; satisfactory story quality is not established by timing runs.

@@ -1,0 +1,395 @@
+{
+  "source": "evaluation.json",
+  "percentile_method": "linear interpolation at index (n - 1) * quantile",
+  "counts": {
+    "boots": 5,
+    "measured_requests": 15,
+    "warmup_requests": 15,
+    "measured_generated_tokens": 1890,
+    "warmup_generated_tokens": 1890,
+    "measured_itl_samples": 1875,
+    "measured_stop_reasons": {
+      "eot": 10,
+      "max_tokens": 5
+    },
+    "serial_dropped_tokens": 0,
+    "serial_dropped_bytes": 0
+  },
+  "configuration": {
+    "prompts": [
+      "Era uma vez",
+      "Na floresta, uma menina encontrou uma chave dourada.",
+      "João e sua irmã chegaram à praça para brincar. Lá, encontraram um pássaro que não conseguia voar. Eles decidiram"
+    ],
+    "passes": 5,
+    "warmup": 1,
+    "warmup_unit": "full prompt-suite rounds per boot",
+    "timeout_s": 180,
+    "reset_delay_s": 8,
+    "requested_port": "/dev/ttyACM0"
+  },
+  "observed_device": {
+    "schema_version": 1,
+    "model_bytes": 15036876,
+    "model_fnv1a32": "0816e63c",
+    "cpu_mhz": 240,
+    "flash_bytes": 16777216,
+    "psram_bytes": 8388608,
+    "managed_sram_bytes": 29320,
+    "managed_psram_bytes": 5416128,
+    "internal_free_bytes": 300324,
+    "internal_min_free_bytes": 300324,
+    "psram_free_bytes": 2856628,
+    "psram_min_free_bytes": 2856628,
+    "display_present": false,
+    "worker_cores": 2,
+    "profile_enabled": true,
+    "sdk_version": "v5.5.4"
+  },
+  "acquisition_duration_seconds": 862.409554,
+  "summary": {
+    "tokens": 1890,
+    "ms": 394517.236,
+    "ms_per_token": 208.7392783068783,
+    "tok_per_s": 4.790665216969126,
+    "median_ms_per_pass": 78973.069,
+    "exact_telemetry_rows": 15,
+    "legacy_rows": 0,
+    "timing_source": "METRICS",
+    "percentile_method": "linear interpolation at index (n - 1) * quantile",
+    "itl_definition": "token ready-to-ready intervals, excluding the first token; not strict decoder-only latency",
+    "decode_loop_us": 394517236,
+    "request_us": 408818927,
+    "prompt_tokens": 135,
+    "prefill_us": 14236107,
+    "generation_tok_per_s": 4.790665216969126,
+    "request_tok_per_s": 4.6230736278998155,
+    "prefill_tok_per_s": 9.482929567753319,
+    "ttft_us": {
+      "count": 15,
+      "mean": 959617.0666666667,
+      "median": 745049,
+      "min": 214965,
+      "max": 1922057,
+      "p50": 745049.0,
+      "p95": 1921589.4
+    },
+    "request_us_stats": {
+      "count": 15,
+      "mean": 27254595.133333333,
+      "median": 18489418,
+      "min": 13773306,
+      "max": 49501903,
+      "p50": 18489418.0,
+      "p95": 49501170.1
+    },
+    "decode_us_per_token": {
+      "count": 15,
+      "mean": 194010.2991430987,
+      "median": 174465.85263157895,
+      "min": 163427.3012048193,
+      "max": 243814.79,
+      "p50": 174465.85263157895,
+      "p95": 243811.43
+    },
+    "itl_us": {
+      "count": 1875,
+      "mean": 208784.59946666667,
+      "median": 193258,
+      "min": 110628,
+      "max": 381254,
+      "p50": 193258.0,
+      "p95": 356943.1
+    }
+  },
+  "per_prompt": [
+    {
+      "id": "P1",
+      "prompt": "Era uma vez",
+      "requests": 5,
+      "prompt_tokens_per_request": 2,
+      "generated_tokens_per_request": 83,
+      "stop_reason": "eot",
+      "summary": {
+        "tokens": 415,
+        "ms": 68111.427,
+        "ms_per_token": 164.1239204819277,
+        "tok_per_s": 6.092957059907143,
+        "median_ms_per_pass": 13636.76,
+        "exact_telemetry_rows": 5,
+        "legacy_rows": 0,
+        "timing_source": "METRICS",
+        "percentile_method": "linear interpolation at index (n - 1) * quantile",
+        "itl_definition": "token ready-to-ready intervals, excluding the first token; not strict decoder-only latency",
+        "decode_loop_us": 68111427,
+        "request_us": 69161499,
+        "prompt_tokens": 10,
+        "prefill_us": 1048541,
+        "generation_tok_per_s": 6.092957059907143,
+        "request_tok_per_s": 6.0004483130129955,
+        "prefill_tok_per_s": 9.537061497833657,
+        "ttft_us": {
+          "count": 5,
+          "mean": 216177.2,
+          "median": 216480,
+          "min": 214965,
+          "max": 216504,
+          "p50": 216480.0,
+          "p95": 216499.6
+        },
+        "request_us_stats": {
+          "count": 5,
+          "mean": 13832299.8,
+          "median": 13847068,
+          "min": 13773306,
+          "max": 13847974,
+          "p50": 13847068.0,
+          "p95": 13847940.0
+        },
+        "decode_us_per_token": {
+          "count": 5,
+          "mean": 164123.92048192772,
+          "median": 164298.31325301205,
+          "min": 163427.3012048193,
+          "max": 164309.53012048194,
+          "p50": 164298.31325301205,
+          "p95": 164309.0578313253
+        },
+        "itl_us": {
+          "count": 410,
+          "mean": 163372.65853658537,
+          "median": 163165.0,
+          "min": 110628,
+          "max": 218496,
+          "p50": 163165.0,
+          "p95": 213110.4
+        }
+      },
+      "prefill_us_stats": {
+        "count": 5,
+        "mean": 209708.2,
+        "median": 210004,
+        "min": 208535,
+        "max": 210016,
+        "p50": 210004.0,
+        "p95": 210014.2
+      },
+      "forward_us_per_token": 109867.86265060242,
+      "sampling_us_per_token": 54113.37108433735
+    },
+    {
+      "id": "P2",
+      "prompt": "Na floresta, uma menina encontrou uma chave dourada.",
+      "requests": 5,
+      "prompt_tokens_per_request": 7,
+      "generated_tokens_per_request": 200,
+      "stop_reason": "max_tokens",
+      "summary": {
+        "tokens": 1000,
+        "ms": 243619.038,
+        "ms_per_token": 243.619038,
+        "tok_per_s": 4.104769513128116,
+        "median_ms_per_pass": 48761.447,
+        "exact_telemetry_rows": 5,
+        "legacy_rows": 0,
+        "timing_source": "METRICS",
+        "percentile_method": "linear interpolation at index (n - 1) * quantile",
+        "itl_definition": "token ready-to-ready intervals, excluding the first token; not strict decoder-only latency",
+        "decode_loop_us": 243619038,
+        "request_us": 247308416,
+        "prompt_tokens": 35,
+        "prefill_us": 3676791,
+        "generation_tok_per_s": 4.104769513128116,
+        "request_tok_per_s": 4.04353404616849,
+        "prefill_tok_per_s": 9.519170385262584,
+        "ttft_us": {
+          "count": 5,
+          "mean": 744056.8,
+          "median": 745049,
+          "min": 739917,
+          "max": 745153,
+          "p50": 745049.0,
+          "p95": 745149.6
+        },
+        "request_us_stats": {
+          "count": 5,
+          "mean": 49461683.2,
+          "median": 49500360,
+          "min": 49305012,
+          "max": 49501903,
+          "p50": 49500360.0,
+          "p95": 49501693.6
+        },
+        "decode_us_per_token": {
+          "count": 5,
+          "mean": 243619.038,
+          "median": 243807.235,
+          "min": 242856.185,
+          "max": 243814.79,
+          "p50": 243807.235,
+          "p95": 243813.83000000002
+        },
+        "itl_us": {
+          "count": 995,
+          "mean": 244142.12060301506,
+          "median": 243881,
+          "min": 111273,
+          "max": 381254,
+          "p50": 243881.0,
+          "p95": 367599.7
+        }
+      },
+      "prefill_us_stats": {
+        "count": 5,
+        "mean": 735358.2,
+        "median": 736345,
+        "min": 731250,
+        "max": 736436,
+        "p50": 736345.0,
+        "p95": 736435.8
+      },
+      "forward_us_per_token": 118351.74,
+      "sampling_us_per_token": 125125.783
+    },
+    {
+      "id": "P3",
+      "prompt": "João e sua irmã chegaram à praça para brincar. Lá, encontraram um pássaro que não conseguia voar. Eles decidiram",
+      "requests": 5,
+      "prompt_tokens_per_request": 18,
+      "generated_tokens_per_request": 95,
+      "stop_reason": "eot",
+      "summary": {
+        "tokens": 475,
+        "ms": 82786.771,
+        "ms_per_token": 174.28793894736842,
+        "tok_per_s": 5.737631680307956,
+        "median_ms_per_pass": 16574.256,
+        "exact_telemetry_rows": 5,
+        "legacy_rows": 0,
+        "timing_source": "METRICS",
+        "percentile_method": "linear interpolation at index (n - 1) * quantile",
+        "itl_definition": "token ready-to-ready intervals, excluding the first token; not strict decoder-only latency",
+        "decode_loop_us": 82786771,
+        "request_us": 92349012,
+        "prompt_tokens": 90,
+        "prefill_us": 9510775,
+        "generation_tok_per_s": 5.737631680307956,
+        "request_tok_per_s": 5.1435309345810865,
+        "prefill_tok_per_s": 9.462951231629388,
+        "ttft_us": {
+          "count": 5,
+          "mean": 1918617.2,
+          "median": 1921341,
+          "min": 1907074,
+          "max": 1922057,
+          "p50": 1921341.0,
+          "p95": 1921923.4
+        },
+        "request_us_stats": {
+          "count": 5,
+          "mean": 18469802.4,
+          "median": 18489418,
+          "min": 18388532,
+          "max": 18491379,
+          "p50": 18489418.0,
+          "p95": 18491201.8
+        },
+        "decode_us_per_token": {
+          "count": 5,
+          "mean": 174287.9389473684,
+          "median": 174465.85263157895,
+          "min": 173553.54736842104,
+          "max": 174478.94736842104,
+          "p50": 174465.85263157895,
+          "p95": 174478.83789473682
+        },
+        "itl_us": {
+          "count": 470,
+          "mean": 173546.64680851065,
+          "median": 173156.5,
+          "min": 112403,
+          "max": 236618,
+          "p50": 173156.5,
+          "p95": 230835.29999999996
+        }
+      },
+      "prefill_us_stats": {
+        "count": 5,
+        "mean": 1902155,
+        "median": 1904857,
+        "min": 1890666,
+        "max": 1905578,
+        "p50": 1904857.0,
+        "p95": 1905448.2
+      },
+      "forward_us_per_token": 112538.37894736842,
+      "sampling_us_per_token": 61607.235789473685
+    }
+  ],
+  "phase_total_us": {
+    "tokenize_us": 64719,
+    "prefill_us": 14236107,
+    "forward_us": 217402633,
+    "sampling_us": 176846269,
+    "output_us": 257257,
+    "request_us": 408818927,
+    "decode_loop_us": 394517236
+  },
+  "decode_phase_share_percent": {
+    "forward_us": 55.105991110613985,
+    "sampling_us": 44.82599310312516,
+    "output_us": 0.06520805088475273
+  },
+  "weighted_profile_ms_per_generated_token": {
+    "input_ms": 2.4,
+    "attn_ms": 18.90021164021164,
+    "ffn_ms": 7.2,
+    "ple_ms": 7.180000000000001,
+    "head_ms": 79.32322751322752
+  },
+  "profile_limit": "Console profile values rounded to 0.1 ms/token; weighted estimates, not exact phase totals.",
+  "measured_memory_bytes": {
+    "internal_free_before_bytes": {
+      "min": 298840,
+      "max": 298840
+    },
+    "internal_free_after_bytes": {
+      "min": 298840,
+      "max": 298840
+    },
+    "internal_min_free_bytes": {
+      "min": 298564,
+      "max": 298564
+    },
+    "psram_free_before_bytes": {
+      "min": 2856568,
+      "max": 2856568
+    },
+    "psram_free_after_bytes": {
+      "min": 2856568,
+      "max": 2856568
+    },
+    "psram_min_free_bytes": {
+      "min": 2856568,
+      "max": 2856568
+    }
+  },
+  "checks": {
+    "accepted": true,
+    "raw_rows_revalidated": true,
+    "exact_summary_recomputed": true,
+    "all_requested_counts_met": true,
+    "all_30_answers_stable_by_prompt": true,
+    "legacy_control_answer_unchanged": true,
+    "no_serial_drops_all_30": true,
+    "source_hashes_match_acquisition": true,
+    "same_device_configuration_all_boots": true
+  },
+  "energy": {
+    "status": "not_measured",
+    "reason": "No external power/energy instrument was used.",
+    "energy_joules": null,
+    "average_power_watts": null,
+    "joules_per_token": null
+  }
+}

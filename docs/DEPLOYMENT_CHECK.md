@@ -1,5 +1,9 @@
 # Board-free deployment verification
 
+This is the historical board-free check. Subsequent connected-board measurements
+are recorded separately in [device evaluation](DEVICE_EVALUATION.md); the results
+and exclusions below retain their original scope.
+
 The deployment workflow was exercised on a clean source snapshot, not only on
 the original training worktree. The snapshot contained versioned base files and
 the intended deployment changes, assembled with an alternate Git index so the

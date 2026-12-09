@@ -1,5 +1,13 @@
 # Research pipeline
 
+This is the optional training/experimentation workflow, not a prerequisite for
+deploying the preserved model. Use the [main README](../README.md) to deploy the
+selected artifact and the [device report](../docs/DEVICE_EVALUATION.md) /
+[benchmark protocol](../docs/BENCHMARKING.md) to evaluate the physical ESP32.
+Training/host validation metrics and GPU energy are separate from device timing,
+memory diagnostics and electrical energy. The commands below are research
+examples, not instructions to regenerate the selected release.
+
 Run every command from the repository root.
 
 ```bash
