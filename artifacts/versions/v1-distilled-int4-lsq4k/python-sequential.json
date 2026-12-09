@@ -1,0 +1,7 @@
+{
+  "predictions": 8192,
+  "sampling": "first 32 validation windows, reset context every 256 tokens",
+  "cross_entropy_nats": 5.0014777183532715,
+  "perplexity": 148.6326340728072,
+  "matches_rounded_C_CE": true
+}

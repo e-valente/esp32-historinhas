@@ -1,0 +1,12 @@
+{
+  "model_image_bytes": 15036876,
+  "core_staged_int8_bytes": 697536,
+  "head_staged_int8_bytes": 3407872,
+  "kv_cache_fp32_bytes": 1179648,
+  "logits_fp32_bytes": 131072,
+  "explicit_model_psram_bytes": 5416128,
+  "dynamic_scratch_sram_bytes": 13320,
+  "copied_norms_sram_bytes": 7808,
+  "static_activation_buffers_sram_bytes": 8192,
+  "device_verified": false
+}

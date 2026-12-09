@@ -10,9 +10,16 @@ __pycache__/
 # training outputs
 runs/
 
-# model artifacts: fetched from the model registry, or written by the
-# reproduction exporter
-/artifacts/
+# Generated artifacts stay ignored, except the selected immutable model bundle
+# and the best unquantized teacher. See models/README.md for Git LFS retrieval.
+/artifacts/*
+!/artifacts/versions/
+/artifacts/versions/*
+!/artifacts/versions/v1/
+/artifacts/versions/v1/*
+!/artifacts/versions/v1/model-fp32.pt
+!/artifacts/versions/v1/evaluation.json
+!/artifacts/versions/v1-distilled-int4-lsq4k/
 
 # headers each sketch generates from those artifacts
 firmware/**/generated/

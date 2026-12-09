@@ -1,0 +1,1083 @@
+diff --git a/research/analyze.py b/research/analyze.py
+index 2666a63..a8eea5b 100644
+--- a/research/analyze.py
++++ b/research/analyze.py
+@@ -51,9 +51,14 @@ COHORT_KEYS = [
+     "training.batch_size", "training.steps", "training.lr",
+     "training.warmup", "training.eval_every", "training.eval_iters",
+     "training.target_core", "training.fixed_ffn",
++    "training.precision",
+ ]
+ 
+-
++NUMERICAL_RUNTIME_KEYS = [
++    "runtime.matmul_precision", "runtime.cuda_matmul_tf32", "runtime.cudnn_tf32",
++    "runtime.cudnn_deterministic", "runtime.cudnn_benchmark",
++    "runtime.deterministic_algorithms",
++]
+ 
+ # A recorded null is a value, not an absence: training.fixed_ffn is written as
+ # null whenever the arm solved its own ffn. Conflating the two would compare a
+@@ -72,6 +77,9 @@ def dotted(r, path):
+         cur = cur[part]
+     if cur is not _MISSING:
+         return cur
++    # The legacy trainer had no autocast mode; backend flags cannot be inferred.
++    if path == "training.precision":
++        return "fp32"
+     # For an incomplete record, steps can be top-level and batch size is recoverable from
+     # tokens_seen = steps * batch_size * seq_len.
+     if path == "training.steps" and "steps" in r:
+@@ -130,7 +138,7 @@ def check_comparable(by_arm):
+     """
+     total = sum(len(rs) for rs in by_arm.values())
+     seen, unverifiable = {}, []
+-    for k in COHORT_KEYS:
++    for k in COHORT_KEYS + NUMERICAL_RUNTIME_KEYS:
+         values, present, absent_from = {}, 0, []
+         for rs in by_arm.values():
+             for r in rs:
+@@ -144,7 +152,7 @@ def check_comparable(by_arm):
+         if present == 0:
+             unverifiable.append(k)
+             continue
+-        if present != total:
++        if present != total and k not in NUMERICAL_RUNTIME_KEYS:
+             # Some runs carry the field and some do not, so the cohort cannot be
+             # checked on it either way. Reporting it as verified from a subset
+             # is the failure this whole check exists to prevent.
+@@ -157,6 +165,11 @@ def check_comparable(by_arm):
+             raise SystemExit(
+                 f"cohort is not comparable: {k}={v1} in {n1} but {k}={v2} in "
+                 f"{n2}. Narrow the selection with --tag.")
++        if present != total:
++            # Legacy runs omit backend flags. A recorded subset cannot prove
++            # that the runtime was homogeneous, even if its values all agree.
++            unverifiable.append(k)
++            continue
+         seen[k] = next(iter(values))
+     return seen, unverifiable
+ 
+@@ -234,8 +247,12 @@ def main():
+     cfg_desc = "  ".join(short(k, v) for k, v in sorted(shared.items()))
+     print(f"cohort: {args.tag}   seeds={seeds}   {cfg_desc}")
+     if unverifiable:
+-        print("not verifiable (absent from every record in this cohort): "
++        print("not verifiable (not recorded for all runs in this cohort): "
+               + ", ".join(unverifiable))
++    if any("precision" not in r.get("training", {})
++           for rs in by_arm.values() for r in rs):
++        print("legacy records without training.precision are interpreted as FP32; "
++              "the legacy trainer had no autocast mode")
+     if skipped:
+         print(f"({skipped} run records outside this cohort were excluded)")
+     print()
+diff --git a/research/export.py b/research/export.py
+index 4fea294..921efa7 100644
+--- a/research/export.py
++++ b/research/export.py
+@@ -21,6 +21,7 @@ correctness from quantization error, which was measured separately.
+ """
+ 
+ import argparse
++from dataclasses import asdict
+ import hashlib
+ import json
+ import os
+@@ -43,10 +44,172 @@ MAGIC = 0x00454C50  # "PLE\0"
+ FORMAT_VERSION = 1
+ HEADER_BYTES = 56
+ FLAG_TIED_HEAD = 1 << 0
+-GROUP = 128  # uniform; fp16 scales + ragged packing keep the 28.9M model < 16MB
++GROUP = 128  # header default; each quantized tensor records its own group
++QUANT_PROFILES = ("uniform128", "mixed16")
+ 
+ 
+-def quant_pack(w, group=GROUP):
++def quant_group(name, profile="uniform128"):
++    """Group for a quantized matrix (norms are serialized separately as FP32)."""
++    if profile not in QUANT_PROFILES:
++        raise ValueError(f"unknown quantization profile: {profile!r}")
++    if profile == "uniform128" or name == "ple_table.weight":
++        return GROUP
++    if name in ("tok_emb.weight", "head.weight"):
++        return 64
++    return 16
++
++
++def tensor_layout(name, tensor, profile="uniform128"):
++    """Exact on-disk layout, without materializing or retaining weight data."""
++    group = quant_group(name, profile)  # validate even for FP32 norms
++    shape = list(tensor.shape)
++    count = tensor.numel()
++    quantized = tensor.ndim >= 2
++    cols = shape[-1]
++    rows = count // cols if quantized else 1
++    packed_bytes = rows * ((cols + 1) // 2) if quantized else 0
++    scales_count = rows * ((cols + group - 1) // group) if quantized else 0
++    return {"name": name, "shape": shape, "elements": count,
++            "bits": 4 if quantized else 32,
++            "group_size": group if quantized else None,
++            "rows": rows, "cols": cols,
++            "row_bytes": (cols + 1) // 2 if quantized else cols * 4,
++            "groups_per_row": (cols + group - 1) // group if quantized else 0,
++            "packed_bytes": packed_bytes, "scales_count": scales_count,
++            "scale_dtype": "fp16" if quantized else None,
++            "scales_bytes": scales_count * 2,
++            "group_header_bytes": 4 if quantized else 0,
++            "fp32_bytes": 0 if quantized else count * 4,
++            "serialized_bytes": (4 + packed_bytes + scales_count * 2
++                                 if quantized else count * 4)}
++
++
++def validate_clip_ratio(ratio):
++    if isinstance(ratio, bool) or not isinstance(ratio, (int, float)) or not np.isfinite(ratio) or not 0 < ratio <= 1:
++        raise ValueError("clip ratio must be finite and 0 < ratio <= 1")
++    return float(ratio)
++
++
++def validate_ratios(model, ratios):
++    ratios = {} if ratios is None else ratios
++    if not isinstance(ratios, dict):
++        raise ValueError("ratios must be a mapping of unique matrix names")
++    names = {n for n, p in model.named_parameters() if p.ndim >= 2}
++    if set(ratios) - names:
++        raise ValueError(f"invalid matrix names in ratios: {set(ratios) - names}")
++    return {name: validate_clip_ratio(value) for name, value in ratios.items()}
++
++
++def validate_scale_matrix(scales, weight, group):
++    """Require exact, positive finite FP16 values; never silently round input."""
++    value = torch.as_tensor(scales).detach()
++    cols = weight.shape[-1]
++    expected = (weight.numel() // cols, (cols + group - 1) // group)
++    if tuple(value.shape) != expected:
++        raise ValueError(f'scale shape mismatch: expected {expected}, got {tuple(value.shape)}')
++    if (not value.is_floating_point() or not torch.isfinite(value).all()
++            or not (value > 0).all()
++            or not torch.equal(value, value.half().to(value.dtype))):
++        raise ValueError('scales must be finite positive exactly FP16-representable values')
++    return value.to(device=weight.device, dtype=torch.float32)
++
++
++def validate_scales(model, scales, profile):
++    names = {n: p for n, p in model.named_parameters() if p.ndim >= 2}
++    if not isinstance(scales, dict) or set(scales) != set(names):
++        raise ValueError('scales must cover every unique matrix exactly once')
++    return {n: validate_scale_matrix(scales[n], p, quant_group(n, profile)) for n, p in names.items()}
++
++
++def load_learned_scales(checkpoint, model, profile=None, calibration=None):
++    """Resolve mode and validate the complete embedded explicit-scale container."""
++    container = checkpoint.get('quantization')
++    if container is None:
++        return profile or ('mixed16' if calibration is not None else 'uniform128'), None, None
++    if not isinstance(container, dict) or container.get('method') != 'qat_learned_scales':
++        raise ValueError('unsupported checkpoint quantization method')
++    if calibration is not None or profile not in (None, 'mixed16'):
++        raise ValueError('explicit learned scales conflict with calibration/profile')
++    if container.get('profile') != 'mixed16' or container.get('config') != asdict(model.cfg):
++        raise ValueError('learned scale profile/config mismatch')
++    values = validate_scales(model, container.get('scales'), 'mixed16')
++    groups = {n: quant_group(n, 'mixed16') for n in values}
++    if container.get('groups') != groups:
++        raise ValueError('learned scale groups mismatch')
++    digest = hashlib.sha256()
++    for n, v in sorted(values.items()):
++        digest.update(n.encode() + b'\0')
++        digest.update(v.cpu().half().numpy().tobytes())
++    metadata = {'method': 'qat_learned_scales', 'scales_trainable': container.get('scales_trainable', True),
++                'scale_origin': 'optimized' if container.get('scales_trainable', True) else 'fixed-scale control',
++                'scales_count': sum(v.numel() for v in values.values()),
++                'scales_sha256': digest.hexdigest(), 'source': 'checkpoint.quantization.scales'}
++    return 'mixed16', values, metadata
++
++
++def torch_quant_dequant(weight, group=GROUP, clip_ratio=1.0, scales=None):
++    """Device-native fake quantization matching quant_pack's ragged FP16 scales."""
++    ratio = validate_clip_ratio(clip_ratio)
++    if not isinstance(group, int) or group <= 0:
++        raise ValueError("group must be a positive integer")
++    w = weight.float()
++    cols = w.shape[-1]
++    x = w.reshape(-1, cols)
++    padded = torch.nn.functional.pad(x, (0, (-cols) % group))
++    grouped = padded.reshape(x.shape[0], -1, group)
++    scales = ((grouped.abs().amax(dim=-1, keepdim=True) * ratio / 7).clamp_min(1e-8).half().float()
++              if scales is None else validate_scale_matrix(scales, w, group).unsqueeze(-1))
++    dq = (grouped / scales).round().clamp(-7, 7) * scales
++    return dq.reshape(x.shape[0], -1)[:, :cols].reshape(w.shape)
++
++
++def load_calibration(path, checkpoint_path, checkpoint, model, profile, dataset=None):
++    """Validate a train-only clipping sidecar before mutating/writing anything."""
++    from research.evaluate_deployment import sha256_file, validate_data
++    sidecar = json.loads(Path(path).read_text())
++    if sidecar.get("complete") is not True:
++        raise ValueError("calibration is incomplete")
++    method = sidecar.get("method")
++    if sidecar.get("schema_version") != 1 or method not in ("training_ce_coordinate_search", "qat_fixed_ratios"):
++        raise ValueError("unsupported calibration method/schema")
++    if method == "qat_fixed_ratios":
++        # QAT inherits fixed clipping; it must not masquerade as a new search.
++        ancestry = checkpoint.get("qat", {})
++        for field in ("teacher_source_sha256", "calibration_parent_sha256"):
++            digest = sidecar.get(field)
++            if (not isinstance(digest, str) or len(digest) != 64
++                    or any(c not in "0123456789abcdef" for c in digest)
++                    or ancestry.get(field) != digest):
++                raise ValueError(f"QAT {field} missing or mismatched")
++        if (sidecar.get("ratios_optimized") is not False
++                or ancestry.get("ratios_optimized") is not False
++                or ancestry.get("ratios") != sidecar.get("ratios")
++                or ancestry.get("profile") != sidecar.get("profile")):
++            raise ValueError("QAT fixed-ratio provenance mismatch")
++    if sidecar.get("source_sha256") != sha256_file(checkpoint_path):
++        raise ValueError("calibration source checkpoint hash mismatch")
++    if sidecar.get("config") != asdict(model.cfg):
++        raise ValueError("calibration configuration mismatch")
++    if sidecar.get("profile") != profile:
++        raise ValueError("calibration quantization profile mismatch")
++    for field in ("tokenizer_sha256", "data_manifest_sha256"):
++        if not checkpoint.get(field) or sidecar.get(field) != checkpoint[field]:
++            raise ValueError(f"calibration {field} mismatch")
++    dataset = Path(dataset) if dataset is not None else ROOT / "data" / f"vocab-{model.cfg.vocab_size}"
++    validate_data(checkpoint, dataset, split="train")
++    if sidecar.get("calibration", {}).get("split") != "train":
++        raise ValueError("calibration must use training data only")
++    if sidecar.get("calibration", {}).get("train_sha256") != sha256_file(dataset / "train.bin"):
++        raise ValueError("calibration train.bin hash mismatch")
++    ratios = validate_ratios(model, sidecar.get("ratios"))
++    names = {n for n, p in model.named_parameters() if p.ndim >= 2}
++    if set(ratios) != names:
++        raise ValueError("calibration ratios must cover every unique matrix")
++    return ratios, {"path": str(path), "sha256": sha256_file(path),
++                    "method": sidecar["method"], "ratios": ratios}
++
++
++def quant_pack(w, group=GROUP, clip_ratio=1.0, scales=None):
+     """Group-wise symmetric int4, ragged (no padding) with fp16 scales.
+ 
+     Returns (packed_uint8[rows, ceil(cols/2)], scales_fp16[rows, n_groups], dq).
+@@ -55,6 +218,9 @@ def quant_pack(w, group=GROUP):
+     fp16 *before* computing dq so the golden matches the C exactly. dq is the
+     dequantized fp32 tensor the C reconstructs.
+     """
++    clip_ratio = validate_clip_ratio(clip_ratio)
++    if not isinstance(group, int) or group <= 0:
++        raise ValueError("group must be a positive integer")
+     w = w.float()
+     out_shape = w.shape
+     x = w.reshape(-1, out_shape[-1])
+@@ -62,11 +228,13 @@ def quant_pack(w, group=GROUP):
+     n_groups = (cols + group - 1) // group
+     q = torch.zeros(rows, cols)
+     dq = torch.zeros(rows, cols)
++    supplied = None if scales is None else validate_scale_matrix(scales, w, group)
+     scales = torch.zeros(rows, n_groups)
+     for gi in range(n_groups):
+         a, b = gi * group, min((gi + 1) * group, cols)
+         seg = x[:, a:b]
+-        sc = (seg.abs().amax(dim=1, keepdim=True) / 7).clamp_min(1e-8)
++        sc = ((seg.abs().amax(dim=1, keepdim=True) * clip_ratio / 7).clamp_min(1e-8)
++              if supplied is None else supplied[:, gi:gi+1])
+         sc = sc.half().float()  # fp16-round the scale
+         scales[:, gi] = sc.squeeze(1)
+         qi = torch.clamp(torch.round(seg / sc), -7, 7)
+@@ -97,7 +265,8 @@ def verify_tokenizer(ck, tokenizer_path, allow_unverified):
+     explicit and visible in the command that made the artifact.
+     """
+     want = ck.get("tokenizer_sha256")
+-    got = hashlib.sha256(open(tokenizer_path, "rb").read()).hexdigest()
++    with open(tokenizer_path, "rb") as source:
++        got = hashlib.file_digest(source, "sha256").hexdigest()
+     if want is None:
+         if not allow_unverified:
+             raise SystemExit(
+@@ -115,33 +284,72 @@ def verify_tokenizer(ck, tokenizer_path, allow_unverified):
+ 
+ def main():
+     ap = argparse.ArgumentParser(description=__doc__)
+-    ap.add_argument("tag", nargs="?", default="ple-cleandeploy-s0",
++    ap.add_argument("tag", nargs="?", default=None,
+                     help="checkpoint tag under runs/, without .pt")
+     ap.add_argument("--tokenizer", required=True,
+                     help="tokenizer this checkpoint was trained with; its size "
+                          "becomes output_vocab")
+     ap.add_argument("--allow-unverified-tokenizer", action="store_true",
+                     help="export from a checkpoint that records no tokenizer hash")
++    ap.add_argument("--quant-profile", choices=QUANT_PROFILES, default=None,
++                    help="int4 grouping: uniform128 or table128/embedding64/core16")
++    ap.add_argument("--run", type=Path, help="trusted checkpoint path instead of positional tag")
++    ap.add_argument("--out", type=Path, help="new artifact directory (default: artifacts/)")
++    ap.add_argument("--calibration", type=Path)
++    ap.add_argument("--data", type=Path, help="calibration provenance dataset directory")
+     args = ap.parse_args()
+-    tag = args.tag
+-    os.makedirs(OUT, exist_ok=True)
+-    ck = torch.load(os.path.join(RUNS, f"{tag}.pt"), map_location="cpu", weights_only=False)
++    if args.run is not None and args.tag is not None:
++        ap.error("--run and positional tag are mutually exclusive")
++    if args.calibration is not None and args.out is None:
++        ap.error("--calibration requires an explicit new --out directory")
++    out = str(args.out) if args.out is not None else OUT
++    frozen = ROOT / "artifacts" / "versions" / "v1"
++    if Path(out).resolve() == frozen.resolve() or frozen.resolve() in Path(out).resolve().parents:
++        ap.error("refusing to write frozen V1 artifacts")
++    if args.out is not None and args.out.exists():
++        ap.error("refusing to overwrite an existing --out directory")
++    tag = args.tag or "ple-cleandeploy-s0"
++    checkpoint_path = args.run if args.run is not None else os.path.join(RUNS, f"{tag}.pt")
++    if args.run is not None:
++        tag = str(args.run)
++    ck = torch.load(checkpoint_path, map_location="cpu", weights_only=False)
+     cfg = Config(**ck["cfg"])
+     # This exporter writes the tied-head PLE layout. Another arm has a
+     # different tensor set, and the plan below would bind garbage.
+-    if cfg.arm != "ple":
+-        raise SystemExit(f"{tag} is arm={cfg.arm}; this exporter writes PLE models")
++    if cfg.arm != "ple" or not cfg.head_is_tied:
++        raise SystemExit(f"{tag}: this exporter requires tied-head PLE models")
+     verify_tokenizer(ck, args.tokenizer, args.allow_unverified_tokenizer)
+     model = TinyLM(cfg)
+     model.load_state_dict(ck["state"])
+     model.eval()
++    args.quant_profile, explicit_scales, learned_metadata = load_learned_scales(
++        ck, model, args.quant_profile, args.calibration)
++    ratios, calibration = ({}, None) if args.calibration is None else load_calibration(
++        args.calibration, checkpoint_path, ck, model, args.quant_profile, args.data)
++
++    # The embedding and PLE table store cfg.vocab_size padded rows, but only the
++    # tokenizer's entries can ever be produced or decoded. output_vocab is that
++    # count, so the header describes what the runtime actually scores instead of
++    # leaving the firmware to cap it from a generated header.
++    out_vocab = Tokenizer.from_file(args.tokenizer).get_vocab_size()
++    # The header tells the runtime how many logits to score, and the tied head is
++    # the first out_vocab rows of the embedding. A tokenizer larger than the
++    # checkpoint's embedding would make the runtime read past that tensor, so
++    # this is a hard error rather than a warning: it cannot be caught later.
++    if not 0 < out_vocab <= cfg.vocab_size:
++        raise SystemExit(
++            f"tokenizer/checkpoint mismatch: {args.tokenizer} has {out_vocab} "
++            f"entries but the checkpoint embedding has {cfg.vocab_size} rows. "
++            f"Pass --tokenizer for the one this run was trained with.")
++    print(f"input_vocab={cfg.vocab_size}  output_vocab={out_vocab} "
++          f"(from {os.path.basename(args.tokenizer)})")
+ 
+     # Ordered list: (name, tensor, is_quant). C reads in exactly this order.
+     plan = []
+     sd = model.state_dict()
+ 
+     def add(name, quant):
+-        plan.append((name, sd[name], quant))
++        plan.append((name, sd[name], quant, quant_group(name, args.quant_profile) if quant else None))
+ 
+     add("tok_emb.weight", True)           # tied: input embed + output head
+     add("ple_model_proj.weight", True)
+@@ -164,35 +372,25 @@ def main():
+     # Reconstruct a dequantized state dict to drive the golden forward.
+     dq_sd = {k: v.clone() for k, v in sd.items()}
+     blobs = []
+-    for name, t, quant in plan:
++    layouts = []
++    offset = HEADER_BYTES
++    for name, t, quant, group in plan:
++        layout = tensor_layout(name, t, args.quant_profile)
++        layout["offset_bytes"] = offset
++        offset += layout["serialized_bytes"]
++        layouts.append(layout)
+         if quant:
+-            packed, scales, dq = quant_pack(t)
++            packed, scales, dq = quant_pack(t, group, ratios.get(name, 1.0),
++                                             None if explicit_scales is None else explicit_scales[name])
+             dq_sd[name] = dq
+-            blobs.append(("Q", name, t.shape, packed, scales))
++            blobs.append(("Q", name, t.shape, packed, scales, group))
+         else:
+-            blobs.append(("F", name, t.shape, t.contiguous().numpy().astype(np.float32), None))
+-
+-    # The embedding and PLE table store cfg.vocab_size padded rows, but only the
+-    # tokenizer's entries can ever be produced or decoded. output_vocab is that
+-    # count, so the header describes what the runtime actually scores instead of
+-    # leaving the firmware to cap it from a generated header.
+-    out_vocab = Tokenizer.from_file(args.tokenizer).get_vocab_size()
+-    # The header tells the runtime how many logits to score, and the tied head is
+-    # the first out_vocab rows of the embedding. A tokenizer larger than the
+-    # checkpoint's embedding would make the runtime read past that tensor, so
+-    # this is a hard error rather than a warning: it cannot be caught later.
+-    if not 0 < out_vocab <= cfg.vocab_size:
+-        raise SystemExit(
+-            f"tokenizer/checkpoint mismatch: {args.tokenizer} has {out_vocab} "
+-            f"entries but the checkpoint embedding has {cfg.vocab_size} rows. "
+-            f"Pass --tokenizer for the one this run was trained with.")
+-    print(f"input_vocab={cfg.vocab_size}  output_vocab={out_vocab} "
+-          f"(from {os.path.basename(args.tokenizer)})")
++            blobs.append(("F", name, t.shape, t.contiguous().numpy().astype(np.float32), None, None))
+ 
+     # Write binary. artifacts/ is gitignored, so it does not exist in a fresh
+     # clone.
+-    os.makedirs(OUT, exist_ok=True)
+-    path = os.path.join(OUT, "model.bin")
++    os.makedirs(out, exist_ok=True)
++    path = os.path.join(out, "model.bin")
+     with open(path, "wb") as f:
+         flags = FLAG_TIED_HEAD  # this model ties the head to the embedding
+         f.write(struct.pack("<IIII", MAGIC, FORMAT_VERSION, HEADER_BYTES, flags))
+@@ -204,14 +402,16 @@ def main():
+         for entry in blobs:
+             kind = entry[0]
+             if kind == "Q":
+-                _, _, _, packed, scales = entry
+-                f.write(struct.pack("<i", GROUP))   # per-tensor group
++                _, _, _, packed, scales, group = entry
++                f.write(struct.pack("<i", group))   # per-tensor group
+                 f.write(packed.tobytes())           # ragged int4 codes
+                 f.write(scales.tobytes())           # fp16 scales
+             else:
+-                _, _, _, arr, _ = entry
++                _, _, _, arr, _, _ = entry
+                 f.write(arr.tobytes())
+     size = os.path.getsize(path)
++    if size != offset:
++        raise RuntimeError(f"serialized size {size} differs from layout size {offset}")
+     print(f"wrote {path}  ({size/1e6:.2f} MB)  {len(plan)} tensors")
+ 
+     # Copy the tokenizer beside the weights so the artifact directory is a
+@@ -221,7 +421,7 @@ def main():
+     # the source. Compare the files rather than the paths: a symlink or a hard
+     # link has a different path and is still the same file, and copyfile raises
+     # on that rather than doing nothing.
+-    tokenizer_out = os.path.join(OUT, "tokenizer.json")
++    tokenizer_out = os.path.join(out, "tokenizer.json")
+     same = os.path.exists(tokenizer_out) and os.path.samefile(args.tokenizer, tokenizer_out)
+     if not same:
+         shutil.copyfile(args.tokenizer, tokenizer_out)
+@@ -244,10 +444,10 @@ def main():
+     with torch.no_grad():
+         logits, _ = gold(ids)
+     last = logits[0, -1].numpy().astype(np.float32)[:out_vocab]
+-    np.savez(os.path.join(OUT, "golden.npz"),
++    np.savez(os.path.join(out, "golden.npz"),
+              prompt=np.array(prompt, dtype=np.int32), logits=last)
+     # Text form for the C host verifier: plen, prompt ids, then V logits.
+-    with open(os.path.join(OUT, "golden.txt"), "w") as gf:
++    with open(os.path.join(out, "golden.txt"), "w") as gf:
+         gf.write(f"{len(prompt)}\n")
+         gf.write(" ".join(str(t) for t in prompt) + "\n")
+         gf.write("\n".join(f"{v:.6f}" for v in last) + "\n")
+@@ -259,30 +459,52 @@ def main():
+     # A release can pin model.bin and tokenizer.json while retaining enough
+     # provenance to trace it back to the immutable Historinhas preparation.
+     def file_record(name):
+-        file_path = os.path.join(OUT, name)
+-        return {"sha256": hashlib.sha256(open(file_path, "rb").read()).hexdigest(),
+-                "bytes": os.path.getsize(file_path)}
++        file_path = os.path.join(out, name)
++        with open(file_path, "rb") as source:
++            digest = hashlib.file_digest(source, "sha256").hexdigest()
++        return {"sha256": digest, "bytes": os.path.getsize(file_path)}
+ 
++    with open(checkpoint_path, "rb") as source:
++        checkpoint_sha256 = hashlib.file_digest(source, "sha256").hexdigest()
++    resume = ck.get("resume", {})
++    history = resume.get("history", [])
+     metadata = {
+         "model": "historinhas",
+         "architecture": "PLE",
+         "format": {"magic_ascii": "PLE\\0", "version": FORMAT_VERSION,
+-                   "group_size": GROUP, "tied_head": True},
++                   "group_size": GROUP if args.quant_profile == "uniform128" else None,
++                   "header_group_size": GROUP, "tied_head": True},
++        "quantization": {"profile": args.quant_profile, "bits": 4,
++                         "scale_dtype": "fp16", "norm_dtype": "fp32",
++                         "tensor_groups": {entry["name"]: entry["group_size"]
++                                           for entry in layouts if entry["bits"] == 4}},
++        "layout": {"header_bytes": HEADER_BYTES, "model_bytes": size,
++                   "tensors": layouts},
+         "config": {"input_vocab": cfg.vocab_size, "output_vocab": out_vocab,
+                    "d_model": cfg.d_model, "n_layers": cfg.n_layers,
+                    "n_heads": cfg.n_heads, "ffn_hidden": cfg.ffn_hidden,
+                    "ple_dim": cfg.ple_dim, "seq_len": cfg.seq_len},
+         "source_checkpoint": {"name": tag,
++                              "sha256": checkpoint_sha256,
++                              "completed_updates": ck.get("completed_updates", resume.get("next_step")),
++                              "selected_eval": ck.get("selected_eval", history[-1] if history else None),
+                               "tokenizer_sha256": ck.get("tokenizer_sha256"),
+                               "data_manifest_sha256": ck.get("data_manifest_sha256"),
+                               "dataset": ck.get("dataset"),
+                               "dataset_revision": ck.get("dataset_revision")},
+         "files": {name: file_record(name) for name in ("model.bin", "tokenizer.json")},
+     }
+-    with open(os.path.join(OUT, "metadata.json"), "w") as meta:
++    if learned_metadata is not None:
++        metadata["quantization"].update(learned_metadata)
++    if calibration is not None:
++        metadata["quantization"]["calibration"] = calibration
++        metadata["quantization"]["packing"] = {
++            "scale": "fp16(max(amax * clip_ratio / 7, 1e-8))",
++            "codes": "round(original / scale).clamp(-7, 7)"}
++    with open(os.path.join(out, "metadata.json"), "w") as meta:
+         json.dump(metadata, meta, indent=2)
+         meta.write("\n")
+-    print(f"wrote {os.path.join(OUT, 'metadata.json')}")
++    print(f"wrote {os.path.join(out, 'metadata.json')}")
+ 
+ 
+ if __name__ == "__main__":
+diff --git a/research/train.py b/research/train.py
+index 7202e70..c382bf9 100644
+--- a/research/train.py
++++ b/research/train.py
+@@ -5,7 +5,11 @@ import hashlib
+ import json
+ import math
+ import os
++import platform
++import subprocess
++import sys
+ import time
++from contextlib import nullcontext
+ 
+ import numpy as np
+ import torch
+@@ -33,6 +37,200 @@ def get_device():
+     return "cpu"
+ 
+ 
++def resolve_device(requested):
++    # Keep the no-argument auto helper compatible with existing callers/mocks.
++    if requested == "auto":
++        return get_device()
++    if requested == "cuda" and not torch.cuda.is_available():
++        raise SystemExit("--device cuda requested but CUDA is unavailable")
++    if requested == "mps" and not torch.backends.mps.is_available():
++        raise SystemExit("--device mps requested but MPS is unavailable")
++    return requested
++
++
++def validate_precision(device, precision):
++    if precision == "bf16" and (device != "cuda" or not torch.cuda.is_bf16_supported(including_emulation=False)):
++        raise SystemExit("--precision bf16 requires CUDA with native BF16 support")
++
++
++def runtime_info(device, precision):
++    info = {
++        "device": device, "precision": precision,
++        "gpu": torch.cuda.get_device_name() if device == "cuda" else None,
++        "python": platform.python_version(), "torch": str(torch.__version__),
++        "cuda": torch.version.cuda, "cudnn": torch.backends.cudnn.version(),
++        "platform": platform.platform(), "cpu": platform.processor(),
++        "cpu_threads": torch.get_num_threads(),
++        "interop_threads": torch.get_num_interop_threads(),
++        "matmul_precision": torch.get_float32_matmul_precision(),
++        "cuda_matmul_tf32": torch.backends.cuda.matmul.allow_tf32,
++        "cudnn_tf32": torch.backends.cudnn.allow_tf32,
++        "cudnn_deterministic": torch.backends.cudnn.deterministic,
++        "cudnn_benchmark": torch.backends.cudnn.benchmark,
++        "deterministic_algorithms": torch.are_deterministic_algorithms_enabled(),
++    }
++    try:
++        info["git_revision"] = subprocess.check_output(
++            ["git", "rev-parse", "HEAD"], cwd=ROOT, text=True, stderr=subprocess.DEVNULL).strip()
++        info["git_dirty"] = bool(subprocess.check_output(
++            ["git", "status", "--porcelain"], cwd=ROOT, text=True, stderr=subprocess.DEVNULL).strip())
++    except (OSError, subprocess.CalledProcessError):
++        info.update(git_revision=None, git_dirty=None)
++    return info
++
++
++def numerical_runtime(runtime):
++    # Provenance (git and OS descriptions) is recorded but not a numerical setting.
++    return {k: v for k, v in runtime.items()
++            if k not in {"git_revision", "git_dirty", "platform", "cpu"}}
++
++
++def synchronize(device):
++    if device == "cuda":
++        torch.cuda.synchronize()
++    elif device == "mps":
++        torch.mps.synchronize()
++
++
++def peak_memory(device):
++    return torch.cuda.max_memory_allocated() if device == "cuda" else None
++
++
++def validate_args(args):
++    if not 0 < args.vocab <= 65536:
++        raise SystemExit("--vocab must be 1..65536; the token bins are uint16")
++    for key in ("steps", "batch_size", "seq_len", "eval_every", "eval_iters",
++                "save_every", "d_model", "n_layers", "n_heads", "ple_dim", "target_core"):
++        if getattr(args, key) <= 0:
++            raise SystemExit(f"--{key.replace('_', '-')} must be positive")
++    if args.fixed_ffn is not None and args.fixed_ffn <= 0:
++        raise SystemExit("--fixed-ffn must be positive")
++    if not math.isfinite(args.lr) or args.lr <= 0:
++        raise SystemExit("--lr must be finite and positive")
++    if args.warmup < 0:
++        raise SystemExit("--warmup must be nonnegative")
++    if args.d_model % args.n_heads:
++        raise SystemExit("--d-model must be divisible by --n-heads")
++    if (args.d_model // args.n_heads) % 2:
++        raise SystemExit("--d-model / --n-heads must be even for rotary embeddings")
++    if args.seed < 0:
++        raise SystemExit("--seed must be nonnegative")
++    if any(c in args.tag for c in ("/", "\\")):
++        raise SystemExit("--tag must not contain path separators")
++
++
++def configure_continuation(args):
++    """Hydrate a branch (or its strict resume) without re-solving the model."""
++    if args.continue_from and args.resume:
++        raise SystemExit("--continue-from and --resume are mutually exclusive")
++    if args.additional_steps is not None and not args.continue_from:
++        raise SystemExit("--additional-steps requires --continue-from")
++    if args.continuation_lr is not None and not (math.isfinite(args.continuation_lr)
++                                               and args.continuation_lr > 0):
++        raise SystemExit("--continuation-lr must be finite and positive")
++    path = args.continue_from or args.resume
++    ck = torch.load(path, map_location="cpu", weights_only=False) if path else None
++    if not args.continue_from and not (ck and ck.get("continuation")):
++        if args.continuation_lr is not None:
++            raise SystemExit("--continuation-lr requires a continuation checkpoint")
++        if not args.arm:
++            raise SystemExit("--arm is required for normal training")
++        return
++    assert ck is not None
++    if args.overwrite:
++        raise SystemExit("continuation does not allow --overwrite")
++    training, cfg = ck.get("training"), ck.get("cfg")
++    if not isinstance(training, dict) or not isinstance(cfg, dict):
++        raise SystemExit("continuation source has no model/training configuration")
++    required_training = {"batch_size", "steps", "lr", "warmup", "eval_every", "eval_iters",
++                         "target_core", "fixed_ffn", "seed", "save_every"}
++    required_cfg = {"arm", "vocab_size", "d_model", "n_layers", "n_heads", "seq_len", "ple_dim"}
++    if not required_training <= training.keys() or not required_cfg <= cfg.keys():
++        raise SystemExit("continuation source has incomplete model/training configuration")
++    inherited = dict(training)
++    inherited.update({k: cfg[k] for k in
++                      ("arm", "d_model", "n_layers", "n_heads", "seq_len", "ple_dim")})
++    inherited["vocab"] = cfg["vocab_size"]
++    inherited.setdefault("precision", "fp32")
++    if not args.continue_from:
++        inherited["tag"] = ck["tag"]
++    explicit = {token.split("=", 1)[0] for token in sys.argv[1:] if token.startswith("--")}
++    for key, value in inherited.items():
++        if "--" + key.replace("_", "-") in explicit and getattr(args, key) != value:
++            raise SystemExit(f"continuation --{key.replace('_', '-')} differs from checkpoint")
++        setattr(args, key, value)
++    args.checkpoint_cfg = cfg
++    if args.continue_from:
++        resume = ck.get("resume") or {}
++        if not isinstance(resume, dict):
++            raise SystemExit("continuation source has invalid resume state")
++        next_step, history = resume.get("next_step"), resume.get("history")
++        if (not isinstance(next_step, int) or next_step != training["steps"]
++                or not isinstance(history, list) or not history
++                or not isinstance(history[-1], dict)
++                or history[-1].get("step") != next_step - 1):
++            raise SystemExit("continuation requires a completed source with final validation history")
++        baseline = history[-1].get("val")
++        if not isinstance(baseline, (int, float)) or not math.isfinite(baseline):
++            raise SystemExit("continuation source has invalid baseline validation")
++        if args.additional_steps is None or args.additional_steps <= 0:
++            raise SystemExit("--additional-steps must be positive with --continue-from")
++        if not args.tag or args.tag == ck.get("tag"):
++            raise SystemExit("--continue-from requires a new, nonempty --tag")
++        source_elapsed = ck.get("cumulative_wall_seconds", resume.get("wall_seconds"))
++        if not isinstance(source_elapsed, (int, float)) or not math.isfinite(source_elapsed) or source_elapsed < 0:
++            raise SystemExit("continuation source has invalid wall_seconds")
++        # This namespace is deliberately the unmodified parent schedule: the
++        # strict loader validates it before any optimizer state is restored.
++        args.source_args = argparse.Namespace(**vars(args))
++        args.source_args.resume = str(path)
++        args.continuation = {
++            "source": str(Path(path).resolve()),
++            "source_sha256": hashlib.sha256(Path(path).read_bytes()).hexdigest(),
++            "source_name": ck.get("name"), "source_steps": next_step,
++            "additional_steps": args.additional_steps,
++            "learning_rate": args.continuation_lr if args.continuation_lr is not None else 1e-4,
++            "schedule": "constant",
++            "source_wall_seconds": source_elapsed,
++            "baseline_val": baseline,
++        }
++        args.steps = next_step + args.additional_steps
++        args.lr = args.continuation["learning_rate"]
++        args.warmup = 0
++        args.best_step = next_step - 1
++    else:
++        args.continuation = ck["continuation"]
++        meta = args.continuation
++        if (meta.get("schedule") != "constant" or args.lr != meta.get("learning_rate")
++                or args.warmup != 0 or args.steps != meta["source_steps"] + meta["additional_steps"]
++                or (args.continuation_lr is not None and args.continuation_lr != args.lr)):
++            raise SystemExit("resume continuation constant schedule differs")
++        args.best_step = ck.get("best_step")
++        args.pending_eval = (ck.get("resume") or {}).get("pending_eval")
++        best_path = Path(RUNS) / f"{ck['name']}.best.pt"
++        if not best_path.is_file():
++            raise SystemExit(f"resume continuation best checkpoint is missing: {best_path}")
++        best_ck = torch.load(best_path, map_location="cpu", weights_only=False)
++        if (best_ck.get("name") != ck["name"] or best_ck.get("continuation") != meta
++                or best_ck.get("best_step") != args.best_step
++                or best_ck.get("resume", {}).get("best_val") != ck["resume"]["best_val"]
++                or any(best_ck.get(key) != ck.get(key) for key in
++                       ("cfg", "training", "tokenizer_sha256", "data_manifest_sha256"))):
++            raise SystemExit("resume continuation best checkpoint differs")
++
++
++def check_outputs(args, name):
++    paths = [Path(RUNS) / f"{name}{suffix}" for suffix in
++             (".json", ".pt", ".resume.pt", ".resume.pt.partial", ".best.pt", ".best.pt.partial")]
++    if args.resume:
++        # Name/config/runtime are checked by resume_checkpoint before any writes.
++        return
++    existing = [str(p) for p in paths if p.exists()]
++    if existing and not args.overwrite:
++        raise SystemExit("run outputs already exist; use --resume or --overwrite: "
++                         + ", ".join(existing))
++
++
+ class Batcher:
+     def __init__(self, split, batch_size, seq_len, device, dataset, seed=0):
+         # The bins are uint16. Reading a wider vocabulary through that dtype
+@@ -61,7 +259,9 @@ class Batcher:
+ def evaluate(model, batcher, iters):
+     model.eval()
+     batcher.rng = np.random.default_rng(1234)  # same val batches for every arm
+-    losses = [model(*batcher())[1].item() for _ in range(iters)]
++    # Parameters remain FP32 even during BF16 training. Never autocast PPL.
++    with torch.autocast(device_type=batcher.device, enabled=False):
++        losses = [model(*batcher())[1].item() for _ in range(iters)]
+     model.train()
+     return sum(losses) / len(losses)
+ 
+@@ -90,6 +290,7 @@ def training_config(args):
+         "fixed_ffn": args.fixed_ffn,
+         "seed": args.seed,
+         "save_every": args.save_every,
++        "precision": getattr(args, "precision", "fp32"),
+     }
+ 
+ 
+@@ -122,7 +323,7 @@ def restore_rng(state, train_batcher, device):
+ def resume_checkpoint(model, opt, cfg, args, name, tok_sha, data_manifest_sha,
+                       train_batcher, device):
+     """Load a crash checkpoint and reject anything that changes its trajectory."""
+-    ck = torch.load(args.resume, map_location=device, weights_only=False)
++    ck = torch.load(args.resume, map_location="cpu", weights_only=False)
+     resume = ck.get("resume")
+     if not isinstance(resume, dict):
+         raise SystemExit(
+@@ -141,10 +342,18 @@ def resume_checkpoint(model, opt, cfg, args, name, tok_sha, data_manifest_sha,
+     if ck.get("data_manifest_sha256") != data_manifest_sha:
+         raise SystemExit("resume data manifest hash differs from the prepared data")
+     expected_training = training_config(args)
+-    if ck.get("training") != expected_training:
++    stored_training = dict(ck.get("training") or {})
++    stored_training.setdefault("precision", "fp32")
++    if stored_training != expected_training:
+         raise SystemExit(
+             "resume training configuration differs; keep batch size, optimizer "
+             "schedule, evaluation cadence, target and total --steps unchanged")
++    if "runtime" in ck:
++        current = getattr(args, "runtime", None) or runtime_info(device, args.precision)
++        if numerical_runtime(ck["runtime"]) != numerical_runtime(current):
++            raise SystemExit("resume numerical runtime differs (device, precision, versions or settings)")
++    elif device != "cpu" or getattr(args, "precision", "fp32") != "fp32":
++        raise SystemExit("legacy checkpoint without runtime can only resume on CPU in fp32")
+     next_step = resume.get("next_step")
+     if not isinstance(next_step, int) or not 0 <= next_step <= args.steps:
+         raise SystemExit(f"resume next_step is invalid for --steps {args.steps}: {next_step!r}")
+@@ -162,7 +371,7 @@ def resume_checkpoint(model, opt, cfg, args, name, tok_sha, data_manifest_sha,
+ def checkpoint_payload(model, opt, cfg, args, name, tok_sha, data_manifest_sha,
+                        manifest, next_step, history, best, wall_seconds,
+                        train_batcher, device):
+-    return {
++    payload = {
+         "cfg": cfg.__dict__, "state": model.state_dict(),
+         "tokenizer_sha256": tok_sha,
+         "data_manifest_sha256": data_manifest_sha,
+@@ -170,6 +379,9 @@ def checkpoint_payload(model, opt, cfg, args, name, tok_sha, data_manifest_sha,
+         "dataset_revision": manifest.get("revision"),
+         "seed": args.seed, "tag": args.tag, "name": name,
+         "training": training_config(args),
++        "runtime": args.runtime,
++        "best_ppl": math.exp(best),
++        "cuda_peak_memory_bytes": peak_memory(device),
+         "resume": {
+             "version": RESUME_VERSION,
+             "next_step": next_step,
+@@ -180,13 +392,25 @@ def checkpoint_payload(model, opt, cfg, args, name, tok_sha, data_manifest_sha,
+             "rng": capture_rng(train_batcher, device),
+         },
+     }
++    if getattr(args, "continuation", None):
++        segment_steps = next_step - args.continuation["source_steps"]
++        payload.update(
++            continuation=args.continuation, best_step=args.best_step,
++            wall_seconds=wall_seconds,
++            cumulative_wall_seconds=args.continuation["source_wall_seconds"] + wall_seconds,
++            segment_steps=segment_steps,
++            segment_tokens=segment_steps * args.batch_size * args.seq_len,
++            steps=next_step, tokens_seen=next_step * args.batch_size * args.seq_len,
++            final_checkpoint=str(Path(RUNS) / f"{name}.pt"),
++            best_checkpoint=str(Path(RUNS) / f"{name}.best.pt"))
++        payload["resume"]["pending_eval"] = getattr(args, "pending_eval", None)
++    return payload
+ 
+ 
+ def main():
+     ap = argparse.ArgumentParser()
+     ap.add_argument(
+         "--arm",
+-        required=True,
+         choices=["baseline", "ple", "ple_notable", "fatembed", "bigcore"],
+     )
+     ap.add_argument("--target-core", type=int, default=1_500_000)
+@@ -207,23 +431,32 @@ def main():
+     ap.add_argument("--vocab", type=int, default=32768)
+     ap.add_argument("--seed", type=int, default=0)
+     ap.add_argument("--tag", default="")
++    ap.add_argument("--device", choices=["auto", "cpu", "cuda", "mps"], default="auto")
++    ap.add_argument("--precision", choices=["fp32", "bf16"], default="fp32")
++    ap.add_argument("--overwrite", action="store_true",
++                    help="allow replacing existing outputs for this run")
+     ap.add_argument("--resume", default=None, metavar="CHECKPOINT",
+                     help="resume a matching .pt or .resume.pt checkpoint")
++    ap.add_argument("--continue-from", default=None, metavar="CHECKPOINT",
++                    help="branch a completed checkpoint into a new constant-LR run")
++    ap.add_argument("--additional-steps", type=int, default=None)
++    ap.add_argument("--continuation-lr", type=float, default=None,
++                    help="constant continuation learning rate (default: 1e-4)")
+     ap.add_argument("--save-every", type=int, default=250,
+                     help="write runs/<name>.resume.pt every N completed steps")
+     args = ap.parse_args()
++    configure_continuation(args)
+ 
+     # Before anything expensive: the tokenizer that produced these bins. Its
+     # hash is what lets the exporter and sampler refuse a mismatched tokenizer
+     # later, and a checkpoint written without it cannot be tied to one. Failing
+     # here costs nothing; failing after a 30-minute run costs the run.
+-    if not 0 < args.vocab <= 65536:
+-        raise SystemExit(f"--vocab must be 1..65536; the token bins are uint16 "
+-                          f"and are memmapped as uint16")
+-    if args.steps <= 0:
+-        raise SystemExit("--steps must be positive")
+-    if args.save_every <= 0:
+-        raise SystemExit("--save-every must be positive")
++    validate_args(args)
++    name = run_name(args)
++    check_outputs(args, name)
++    device = resolve_device(args.device)
++    validate_precision(device, args.precision)
++    args.runtime = runtime_info(device, args.precision)
+ 
+     dataset = variant_dir(args.vocab)
+     tok_path = dataset / "tokenizer.json"
+@@ -245,12 +478,12 @@ def main():
+     data_manifest_sha = hashlib.sha256(manifest_bytes).hexdigest()
+ 
+     torch.manual_seed(args.seed)
+-    device = get_device()
+     os.makedirs(RUNS, exist_ok=True)
+ 
+     base = Config(seq_len=args.seq_len, ple_dim=args.ple_dim, vocab_size=args.vocab,
+                   d_model=args.d_model, n_layers=args.n_layers, n_heads=args.n_heads)
+-    model = make_model(args.arm, args.target_core, base, fixed_ffn=args.fixed_ffn).to(device)
++    model = (TinyLM(Config(**args.checkpoint_cfg)) if hasattr(args, "checkpoint_cfg") else
++             make_model(args.arm, args.target_core, base, fixed_ffn=args.fixed_ffn)).to(device)
+     budget = model.param_budget()
+     cfg = model.cfg
+ 
+@@ -268,37 +501,75 @@ def main():
+                       seed=args.seed)
+     val_b = Batcher("val", args.batch_size, args.seq_len, device, dataset)
+ 
+-    name = run_name(args)
+     resume_path = os.path.join(RUNS, f"{name}.resume.pt")
+     start_step, history, best, elapsed_before = 0, [], float("inf"), 0.0
++    if args.continue_from:
++        args.source_args.runtime = args.runtime
++        start_step, history, _, _ = resume_checkpoint(
++            model, opt, cfg, args.source_args, args.continuation["source_name"],
++            tok_sha, data_manifest_sha, train_b, device)
++        best = args.continuation["baseline_val"]
+     if args.resume:
+         start_step, history, best, elapsed_before = resume_checkpoint(
+             model, opt, cfg, args, name, tok_sha, data_manifest_sha, train_b, device)
+         print(f"{name} RESUME step {start_step}/{args.steps} "
+               f"after {elapsed_before:.0f}s", flush=True)
+-    t0 = time.time()
++    synchronize(device)
++    if device == "cuda":
++        torch.cuda.reset_peak_memory_stats()
++    t0 = time.perf_counter()
+ 
+     def elapsed():
+-        return elapsed_before + time.time() - t0
++        synchronize(device)
++        return elapsed_before + time.perf_counter() - t0
+ 
+-    def save_resume(next_step):
++    def save_checkpoint(path, next_step):
+         # Preserve the previous checkpoint until the next one is fully written;
+         # an interrupt or full disk must not turn a resumable run into a corrupt
+         # pickle.
+-        temporary = resume_path + ".partial"
++        temporary = str(path) + ".partial"
+         torch.save(checkpoint_payload(
+             model, opt, cfg, args, name, tok_sha, data_manifest_sha, manifest,
+             next_step, history, best, elapsed(), train_b, device), temporary)
+-        os.replace(temporary, resume_path)
++        os.replace(temporary, path)
++
++    def save_resume(next_step):
++        save_checkpoint(resume_path, next_step)
++
++    best_path = str(Path(RUNS) / f"{name}.best.pt")
++    if args.continue_from:
++        save_checkpoint(best_path, start_step)
++
++    def record_validation(step, train_loss):
++        nonlocal best
++        vl = evaluate(model, val_b, args.eval_iters)
++        improved = vl < best
++        best = min(best, vl)
++        tok = (step + 1) * args.batch_size * args.seq_len
++        history.append({"step": step, "tokens": tok, "train": train_loss, "val": vl})
++        if getattr(args, "continuation", None):
++            args.pending_eval = None
++            if improved:
++                args.best_step = step
++                save_checkpoint(best_path, step + 1)
++        print(
++            f"{name} step {step:5d} | tok {tok / 1e6:6.1f}M | train {train_loss:.4f} "
++            f"| val {vl:.4f} | ppl {math.exp(vl):7.2f} | {elapsed():5.0f}s",
++            flush=True,
++        )
+ 
+     next_step = start_step
+     try:
++        if getattr(args, "pending_eval", None) is not None:
++            record_validation(start_step - 1, args.pending_eval)
+         for step in range(start_step, args.steps):
+-            lr = lr_at(step, args.steps, args.lr, args.warmup)
++            lr = args.lr if getattr(args, "continuation", None) else lr_at(step, args.steps, args.lr, args.warmup)
+             for g in opt.param_groups:
+                 g["lr"] = lr
+             x, y = train_b()
+-            _, loss = model(x, y)
++            with (torch.autocast(device_type="cuda", dtype=torch.bfloat16)
++                  if args.precision == "bf16" else nullcontext()):
++                _, loss = model(x, y)
+             opt.zero_grad(set_to_none=True)
+             loss.backward()
+             torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0)
+@@ -306,15 +577,9 @@ def main():
+             next_step = step + 1
+ 
+             if step % args.eval_every == 0 or step == args.steps - 1:
+-                vl = evaluate(model, val_b, args.eval_iters)
+-                best = min(best, vl)
+-                tok = next_step * args.batch_size * args.seq_len
+-                history.append({"step": step, "tokens": tok, "train": loss.item(), "val": vl})
+-                print(
+-                    f"{name} step {step:5d} | tok {tok / 1e6:6.1f}M | train {loss.item():.4f} "
+-                    f"| val {vl:.4f} | ppl {math.exp(vl):7.2f} | {elapsed():5.0f}s",
+-                    flush=True,
+-                )
++                if getattr(args, "continuation", None):
++                    args.pending_eval = loss.item()
++                record_validation(step, loss.item())
+             if next_step % args.save_every == 0 or next_step == args.steps:
+                 save_resume(next_step)
+     except KeyboardInterrupt:
+@@ -331,18 +596,7 @@ def main():
+         "seed": args.seed,
+         "tag": args.tag,
+         "config": {k: v for k, v in cfg.__dict__.items()},
+-        "training": {
+-            "batch_size": args.batch_size,
+-            "steps": args.steps,
+-            "lr": args.lr,
+-            "warmup": args.warmup,
+-            "eval_every": args.eval_every,
+-            "eval_iters": args.eval_iters,
+-            "target_core": args.target_core,
+-            "fixed_ffn": args.fixed_ffn,
+-            "seed": args.seed,
+-            "save_every": args.save_every,
+-        },
++        "training": training_config(args),
+         "tokenizer_sha256": tok_sha,
+         "data_manifest_sha256": data_manifest_sha,
+         "dataset": manifest.get("dataset"),
+@@ -351,11 +605,21 @@ def main():
+         "final_val": history[-1]["val"],
+         "best_val": best,
+         "final_ppl": math.exp(history[-1]["val"]),
++        "best_ppl": math.exp(best),
++        "runtime": args.runtime,
++        "cuda_peak_memory_bytes": peak_memory(device),
+         "tokens_seen": args.steps * args.batch_size * args.seq_len,
+         "steps": args.steps,
+         "wall_seconds": elapsed(),
+         "history": history,
+     }
++    if getattr(args, "continuation", None):
++        result.update(
++            continuation=args.continuation, best_step=args.best_step,
++            cumulative_wall_seconds=args.continuation["source_wall_seconds"] + result["wall_seconds"],
++            segment_steps=args.steps - args.continuation["source_steps"],
++            segment_tokens=(args.steps - args.continuation["source_steps"]) * args.batch_size * args.seq_len,
++            final_checkpoint=str(Path(RUNS) / f"{name}.pt"), best_checkpoint=best_path)
+     with open(os.path.join(RUNS, f"{name}.json"), "w") as f:
+         json.dump(result, f, indent=2)
+     # Final checkpoints remain sample/export compatible, and additionally carry
+diff --git a/tests/test_analyze_cohorts.py b/tests/test_analyze_cohorts.py
+index 1a144e3..d1f7790 100644
+--- a/tests/test_analyze_cohorts.py
++++ b/tests/test_analyze_cohorts.py
+@@ -58,11 +58,29 @@ def run(runs_dir, tag="clean", arms="baseline,ple", seeds=2):
+ 
+ 
+ class TestComparability(unittest.TestCase):
++    def test_mixed_precision_rejected(self):
++        recs = [record("baseline", 0, precision="fp32"),
++                record("ple", 0, precision="bf16")]
++        with CohortDir(recs) as d, self.assertRaisesRegex(SystemExit, "training.precision"):
++            run(d, seeds=1)
++
+     def test_valid_cohort_passes(self):
+         recs = [record(a, s) for a in ("baseline", "ple") for s in (0, 1)]
+         with CohortDir(recs) as d:
+             self.assertEqual(set(run(d)), {"baseline", "ple"})
+ 
++    def test_legacy_precision_is_normalized_to_fp32(self):
++        recs = [record("baseline", 0), record("ple", 0, precision="fp32")]
++        with CohortDir(recs) as d:
++            self.assertEqual(set(run(d, seeds=1)), {"baseline", "ple"})
++
++    def test_mixed_tf32_settings_rejected(self):
++        recs = [record("baseline", 0), record("ple", 0)]
++        recs[0]["runtime"] = {"cuda_matmul_tf32": False}
++        recs[1]["runtime"] = {"cuda_matmul_tf32": True}
++        with CohortDir(recs) as d, self.assertRaisesRegex(SystemExit, "runtime.cuda_matmul_tf32"):
++            run(d, seeds=1)
++
+     def test_mixed_vocabulary_rejected(self):
+         recs = [record("baseline", s) for s in (0, 1)]
+         recs += [record("ple", s, vocab=32768) for s in (0, 1)]
+diff --git a/tests/test_experiment_scripts.py b/tests/test_experiment_scripts.py
+index b548202..5348837 100644
+--- a/tests/test_experiment_scripts.py
++++ b/tests/test_experiment_scripts.py
+@@ -23,6 +23,7 @@ EXPECTED_VOCAB = {
+     "run_small_vocab_ablation.sh": 4096,
+     "run_table_sweep.sh": 4096,
+     "run_deploy_ablation.sh": 32768,
++    "run_rtx_training.sh": 32768,
+ }
+ 
+ 

@@ -1,0 +1,7 @@
+# Preserve the byte-exact reports and code snapshots referenced by SHA-256.
+artifacts/versions/** -text
+
+# Only these three selected weight files use Git LFS.
+artifacts/versions/v1/model-fp32.pt filter=lfs diff=lfs merge=lfs -text
+artifacts/versions/v1-distilled-int4-lsq4k/student-master.pt filter=lfs diff=lfs merge=lfs -text
+artifacts/versions/v1-distilled-int4-lsq4k/model.bin filter=lfs diff=lfs merge=lfs -text

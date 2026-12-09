@@ -1,0 +1,31 @@
+{
+  "phase": "distilled learned-scale continuation",
+  "command": [
+    "/mnt/hd1/phd/src/esp32-historinhas/.venv/bin/python",
+    "-u",
+    "-m",
+    "research.learned_scale_quantization",
+    "--continue-from",
+    "/mnt/hd1/phd/src/esp32-historinhas/artifacts/versions/v1-distilled-int4/student-master.pt",
+    "--additional-steps",
+    "3000",
+    "--teacher",
+    "artifacts/versions/v1/model-fp32.pt",
+    "--out",
+    "/mnt/hd1/phd/src/esp32-historinhas/runs/v1-lsq-continuation-3000",
+    "--device",
+    "cuda"
+  ],
+  "source_sha256": "09144f97099828af80e148a037a9510043c647dd7fbefd9322f41b5c29a70cbf",
+  "source_completed_updates": 1000,
+  "additional_steps": 3000,
+  "total_learned_scale_updates": 4000,
+  "training_pid": 2919129,
+  "monitor_pid": 2919130,
+  "started_at_utc": "2026-12-08T17:59:58.420023+00:00",
+  "published_artifact_overwrite_allowed": false,
+  "telemetry_scope": "whole GPU during process lifecycle, including 2s delay and other GPU workloads",
+  "training_exit_code": 0,
+  "monitor_exit_code": 0,
+  "ended_at_utc": "2026-12-08T18:05:13.515487+00:00"
+}

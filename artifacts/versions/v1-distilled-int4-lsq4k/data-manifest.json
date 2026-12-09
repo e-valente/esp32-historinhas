@@ -1,0 +1,35 @@
+{
+  "dataset": "Boakpe/historinhas",
+  "revision": "5c9e42e00b6dc440a15c06b76dcefe506ba6c7fb",
+  "license": "Apache-2.0",
+  "source": {
+    "path": "historinhas_train.json",
+    "bytes": 1634706508,
+    "sha256": "bca0389cc8644071701e4793e232f120c4b98b17545a119bb93c52a21262cf3c"
+  },
+  "text_field": "texto",
+  "normalization": "CRLF and CR normalized to LF; all other UTF-8 preserved",
+  "split": {
+    "method": "sha256(normalized texto) first 64 bits",
+    "val_fraction": 0.005
+  },
+  "tokenizer": {
+    "type": "ByteLevel BPE",
+    "use_regex": false,
+    "vocab_requested": 32768,
+    "vocab_active": 32768,
+    "train_bytes_limit": 41943040,
+    "sha256": "8340880bc9c5f66f05cde2e9a22479d00510a93b3cdefbcd8d3cca5e99298721"
+  },
+  "max_docs_per_split": null,
+  "train": {
+    "documents": 1249051,
+    "tokens": 174056772,
+    "text_bytes": 1310053611
+  },
+  "val": {
+    "documents": 6189,
+    "tokens": 860822,
+    "text_bytes": 6485080
+  }
+}

@@ -1,0 +1,232 @@
+{
+  "phase": "completed distilled LSQ continuation",
+  "source_steps": 1000,
+  "additional_updates_completed": 3000,
+  "budget_cumulative_lsq_updates": 4000,
+  "selected_global_lsq_updates": 3600,
+  "selected_segment_updates": 2600,
+  "baseline_ppl": 78.73121325429348,
+  "teacher_reference_ppl": 55.59469121262315,
+  "validation": {
+    "checkpoint": "runs/v1-lsq-continuation-3000/best.pt",
+    "checkpoint_sha256": "8710070f38107e14e3b981681a423ede011e3b4b114e40c6bc7d84e3bdb8984a",
+    "tokenizer_sha256": "8340880bc9c5f66f05cde2e9a22479d00510a93b3cdefbcd8d3cca5e99298721",
+    "data_manifest_sha256": "585aae0913abb80cee7daba50b6ea158ed3cf1259d2f98478aae553dab31e841",
+    "validation_sha256": "2c80bb609296c140332c9dd7ae69938328b64ad7d3673a165b143b864d769419",
+    "dataset": "Boakpe/historinhas",
+    "dataset_revision": "5c9e42e00b6dc440a15c06b76dcefe506ba6c7fb",
+    "max_docs_per_split": null,
+    "evaluation": {
+      "device": "cuda",
+      "torch": "2.13.0+cu130",
+      "precision": "fp32",
+      "batch_size": 16,
+      "seq_len": 256,
+      "iters": 40,
+      "seed": 1234,
+      "sampling": "uniform random windows, same seed for both passes"
+    },
+    "quantization": {
+      "profile": "mixed16",
+      "bits": 4,
+      "group_size": null,
+      "scale_dtype": "fp16",
+      "norm_dtype": "fp32",
+      "tensor_groups": {
+        "tok_emb.weight": 64,
+        "ple_model_proj.weight": 16,
+        "ple_table.weight": 128,
+        "blocks.0.attn.qkv.weight": 16,
+        "blocks.0.attn.proj.weight": 16,
+        "blocks.0.ffn.gate.weight": 16,
+        "blocks.0.ffn.up.weight": 16,
+        "blocks.0.ffn.down.weight": 16,
+        "blocks.0.ple_gate.weight": 16,
+        "blocks.0.ple_proj.weight": 16,
+        "blocks.1.attn.qkv.weight": 16,
+        "blocks.1.attn.proj.weight": 16,
+        "blocks.1.ffn.gate.weight": 16,
+        "blocks.1.ffn.up.weight": 16,
+        "blocks.1.ffn.down.weight": 16,
+        "blocks.1.ple_gate.weight": 16,
+        "blocks.1.ple_proj.weight": 16,
+        "blocks.2.attn.qkv.weight": 16,
+        "blocks.2.attn.proj.weight": 16,
+        "blocks.2.ffn.gate.weight": 16,
+        "blocks.2.ffn.up.weight": 16,
+        "blocks.2.ffn.down.weight": 16,
+        "blocks.2.ple_gate.weight": 16,
+        "blocks.2.ple_proj.weight": 16,
+        "blocks.3.attn.qkv.weight": 16,
+        "blocks.3.attn.proj.weight": 16,
+        "blocks.3.ffn.gate.weight": 16,
+        "blocks.3.ffn.up.weight": 16,
+        "blocks.3.ffn.down.weight": 16,
+        "blocks.3.ple_gate.weight": 16,
+        "blocks.3.ple_proj.weight": 16,
+        "blocks.4.attn.qkv.weight": 16,
+        "blocks.4.attn.proj.weight": 16,
+        "blocks.4.ffn.gate.weight": 16,
+        "blocks.4.ffn.up.weight": 16,
+        "blocks.4.ffn.down.weight": 16,
+        "blocks.4.ple_gate.weight": 16,
+        "blocks.4.ple_proj.weight": 16,
+        "blocks.5.attn.qkv.weight": 16,
+        "blocks.5.attn.proj.weight": 16,
+        "blocks.5.ffn.gate.weight": 16,
+        "blocks.5.ffn.up.weight": 16,
+        "blocks.5.ffn.down.weight": 16,
+        "blocks.5.ple_gate.weight": 16,
+        "blocks.5.ple_proj.weight": 16
+      },
+      "method": "qat_learned_scales",
+      "scales_trainable": true,
+      "scale_origin": "optimized",
+      "scales_count": 297424,
+      "scales_sha256": "227e50d70c5df097f21f9b0085d5e2090358fa0cc9d1c7aa5ab8dfc1fc3b0355",
+      "source": "checkpoint.quantization.scales"
+    },
+    "fp32": {
+      "cross_entropy_nats": 4.254127460718155,
+      "perplexity": 70.39536766022404,
+      "predictions": 163840
+    },
+    "int4_dequantized": {
+      "cross_entropy_nats": 4.30379548072815,
+      "perplexity": 73.98005136609565,
+      "predictions": 163840
+    },
+    "delta_cross_entropy_nats": 0.04966802000999504,
+    "perplexity_ratio": 1.0509221533322155,
+    "storage": {
+      "expected_model_bin_bytes": 15036876,
+      "model_partition_bytes": 15073280,
+      "flash_margin_bytes": 36404,
+      "fits_model_partition": true
+    },
+    "kv_cache_fp32_bytes": 1179648,
+    "device_verified": false,
+    "limitations": [
+      "Sampled validation, not full-corpus perplexity or a held-out test set",
+      "Does not include int8 activation/staging error; run the C host harness too",
+      "KV cache is not total PSRAM; staging, tokenizer, heaps and firmware add memory",
+      "Flash fit is not proof of ESP32 runtime memory fit or latency"
+    ],
+    "evaluation_wall_seconds": 1.6548639020184055
+  },
+  "selected_quantized_ppl": 73.98005136609565,
+  "improvement_percent": 6.034661085244652,
+  "initial_int4_improvement_percent": 36.09198583843497,
+  "original_fp32_gap_percent": 33.07035213696445,
+  "training_metrics": "metrics.json",
+  "best_scale_statistics": {
+    "min": 0.00023043155670166016,
+    "max": 0.14697265625,
+    "changed_count": 292365,
+    "max_abs_delta": 0.017578125,
+    "log_min": -8.375799179077148,
+    "log_max": -1.9172018766403198
+  },
+  "actual_binary_scales_checked": 297424,
+  "memory": {
+    "model_image_bytes": 15036876,
+    "core_staged_int8_bytes": 697536,
+    "head_staged_int8_bytes": 3407872,
+    "kv_cache_fp32_bytes": 1179648,
+    "logits_fp32_bytes": 131072,
+    "explicit_model_psram_bytes": 5416128,
+    "dynamic_scratch_sram_bytes": 13320,
+    "copied_norms_sram_bytes": 7808,
+    "static_activation_buffers_sram_bytes": 8192,
+    "device_verified": false
+  },
+  "telemetry": {
+    "pid": 2919129,
+    "gpu_index": 0,
+    "started_at_utc": "2026-12-08T17:59:58.441071+00:00",
+    "partial_training_coverage": false,
+    "requested_interval_seconds": 1.0,
+    "scope": "whole GPU for power/utilization; training PID for process VRAM",
+    "limitations": [
+      "Desktop/other GPU processes contribute to device power and utilization",
+      "Energy is an estimate integrated from sampled nvidia-smi board power",
+      "No measurements before telemetry startup are reconstructed"
+    ],
+    "gpu_uuid": "GPU-f4fa175f-af05-d3fa-b99d-a0063177ab36",
+    "gpu_name": "NVIDIA GeForce RTX 3060",
+    "samples": 315,
+    "errors": [],
+    "observed_seconds": 314.10544986795867,
+    "metrics": {
+      "gpu_utilization_percent": {
+        "time_weighted_mean": 85.70076953861931,
+        "min": 0.0,
+        "max": 99.0,
+        "valid_samples": 315,
+        "integrated_seconds": 314.02254685998196
+      },
+      "memory_controller_utilization_percent": {
+        "time_weighted_mean": 80.50264468131255,
+        "min": 1.0,
+        "max": 98.0,
+        "valid_samples": 315,
+        "integrated_seconds": 314.02254685998196
+      },
+      "device_memory_used_mib": {
+        "time_weighted_mean": 4571.307761983949,
+        "min": 1125.0,
+        "max": 4636.0,
+        "valid_samples": 315,
+        "integrated_seconds": 314.02254685998196
+      },
+      "power_watts": {
+        "time_weighted_mean": 113.69905164845423,
+        "min": 13.53,
+        "max": 133.62,
+        "valid_samples": 315,
+        "integrated_seconds": 314.02254685998196,
+        "estimated_energy_wh": 9.917796048392285
+      },
+      "temperature_celsius": {
+        "time_weighted_mean": 62.66336595598657,
+        "min": 47.0,
+        "max": 66.0,
+        "valid_samples": 315,
+        "integrated_seconds": 314.02254685998196
+      },
+      "training_process_memory_mib": {
+        "time_weighted_mean": 3486.657952928697,
+        "min": 10.0,
+        "max": 3506.0,
+        "valid_samples": 311,
+        "integrated_seconds": 310.0404342690017
+      }
+    },
+    "complete": true,
+    "ended_at_utc": "2026-12-08T18:05:13.507967+00:00"
+  },
+  "host_golden_passed": true,
+  "host_staging_passed": true,
+  "sequential_python": {
+    "predictions": 8192,
+    "sampling": "first 32 validation windows, reset context every 256 tokens",
+    "cross_entropy_nats": 5.0014777183532715,
+    "perplexity": 148.6326340728072,
+    "matches_rounded_C_CE": true
+  },
+  "checkpoint_sha256": "8710070f38107e14e3b981681a423ede011e3b4b114e40c6bc7d84e3bdb8984a",
+  "artifact": {
+    "sha256": "7f03bd53e47db5063cfc7529ca67f30486a6176e723bc101c587d8760d3b03ef",
+    "bytes": 15036876
+  },
+  "source_rng_mode": "legacy_batch_replay_torch_seed_reset",
+  "legacy_rng_limitation": "torch RNG was not saved; reset to declared seed; not exact crash resume",
+  "wall_seconds": 310.1795649440028,
+  "cuda_peak_memory_bytes": 3064171520,
+  "promoted_to_shared_artifacts": true,
+  "device_verified": false,
+  "selected_variant": "v1-distilled-int4-lsq4k",
+  "canonical_bundle": "artifacts/versions/v1-distilled-int4-lsq4k",
+  "active_image": "artifacts/model.bin",
+  "validation_time_source_report": "runs/v1-lsq-continuation-3000/report.json"
+}

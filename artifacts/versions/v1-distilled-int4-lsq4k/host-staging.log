@@ -1,0 +1,65 @@
+model: Vin=32768 Vout=32768 D=96 L=6 ffn=66 ple=128  image=15036876 bytes
+
+image_bytes
+  equals file size                               ok
+
+llm_stage_int8: staged == unstaged
+  ple_model_proj [L*P, D]                        ok  rows=768   max|diff|=0
+    scale8 aligned                               ok
+  qkv[0]         [3D, D]                         ok  rows=288   max|diff|=0
+    scale8 aligned                               ok
+  attn_proj[0]   [D, D]                          ok  rows=96    max|diff|=0
+    scale8 aligned                               ok
+  gate[0]        [F, D]                          ok  rows=66    max|diff|=0
+    scale8 aligned                               ok
+  down[0]        [D, F]                          ok  rows=96    max|diff|=0
+    scale8 aligned                               ok
+  ple_gate[0]    [P, D]                          ok  rows=128   max|diff|=0
+    scale8 aligned                               ok
+  ple_proj[0]    [D, P]                          ok  rows=96    max|diff|=0
+    scale8 aligned                               ok
+
+row-range split == whole tensor
+  halves == whole                                ok
+
+platform hook dispatch
+  no hooks: baseline forward ran                 ok
+  layer_matvec called for every per-position matvec ok  43 calls, expected 43
+  head_matvec called once                        ok  1 calls, expected 1
+  hooked forward == unhooked forward             ok
+
+header validation rejects malformed images
+  bad magic                                      ok  rc=-1
+  version 0                                      ok  rc=-3
+  version from the future                        ok  rc=-3
+  header_bytes too small                         ok  rc=-2
+  header_bytes absurd                            ok  rc=-2
+  unknown flag bit                               ok  rc=-3
+  input_vocab 0                                  ok  rc=-2
+  output_vocab 0                                 ok  rc=-2
+  dim 0                                          ok  rc=-2
+  dim not divisible by heads                     ok  rc=-2
+  odd head dim                                   ok  rc=-2
+  n_layers 0                                     ok  rc=-2
+  n_layers over the cap                          ok  rc=-2
+  n_heads 0                                      ok  rc=-2
+  ffn 0                                          ok  rc=-2
+  ple_dim 0                                      ok  rc=-2
+  seq_len 0                                      ok  rc=-2
+  group 0                                        ok  rc=-2
+  tied output_vocab > input_vocab                ok  rc=-2
+
+untied format (synthetic)
+  llm_load accepts TIED_HEAD clear               ok
+  input_vocab and output_vocab differ            ok  in=16 out=6
+  out_head is a separate tensor, not tok_emb     ok
+  out_head bound at the trailing offset          ok
+  out_head has out_vocab rows                    ok
+  image_bytes covers the head                    ok  792 vs 792
+
+unaligned norm weights (synthetic)
+  test vector is really unaligned                ok
+  reference vector is aligned                    ok
+  unaligned weights give bit-identical output    ok
+
+PASS (0 failures)

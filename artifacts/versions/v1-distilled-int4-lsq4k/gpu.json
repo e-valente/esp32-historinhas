@@ -1,0 +1,65 @@
+{
+  "pid": 2919129,
+  "gpu_index": 0,
+  "started_at_utc": "2026-12-08T17:59:58.441071+00:00",
+  "partial_training_coverage": false,
+  "requested_interval_seconds": 1.0,
+  "scope": "whole GPU for power/utilization; training PID for process VRAM",
+  "limitations": [
+    "Desktop/other GPU processes contribute to device power and utilization",
+    "Energy is an estimate integrated from sampled nvidia-smi board power",
+    "No measurements before telemetry startup are reconstructed"
+  ],
+  "gpu_uuid": "GPU-f4fa175f-af05-d3fa-b99d-a0063177ab36",
+  "gpu_name": "NVIDIA GeForce RTX 3060",
+  "samples": 315,
+  "errors": [],
+  "observed_seconds": 314.10544986795867,
+  "metrics": {
+    "gpu_utilization_percent": {
+      "time_weighted_mean": 85.70076953861931,
+      "min": 0.0,
+      "max": 99.0,
+      "valid_samples": 315,
+      "integrated_seconds": 314.02254685998196
+    },
+    "memory_controller_utilization_percent": {
+      "time_weighted_mean": 80.50264468131255,
+      "min": 1.0,
+      "max": 98.0,
+      "valid_samples": 315,
+      "integrated_seconds": 314.02254685998196
+    },
+    "device_memory_used_mib": {
+      "time_weighted_mean": 4571.307761983949,
+      "min": 1125.0,
+      "max": 4636.0,
+      "valid_samples": 315,
+      "integrated_seconds": 314.02254685998196
+    },
+    "power_watts": {
+      "time_weighted_mean": 113.69905164845423,
+      "min": 13.53,
+      "max": 133.62,
+      "valid_samples": 315,
+      "integrated_seconds": 314.02254685998196,
+      "estimated_energy_wh": 9.917796048392285
+    },
+    "temperature_celsius": {
+      "time_weighted_mean": 62.66336595598657,
+      "min": 47.0,
+      "max": 66.0,
+      "valid_samples": 315,
+      "integrated_seconds": 314.02254685998196
+    },
+    "training_process_memory_mib": {
+      "time_weighted_mean": 3486.657952928697,
+      "min": 10.0,
+      "max": 3506.0,
+      "valid_samples": 311,
+      "integrated_seconds": 310.0404342690017
+    }
+  },
+  "complete": true,
+  "ended_at_utc": "2026-12-08T18:05:13.507967+00:00"
+}

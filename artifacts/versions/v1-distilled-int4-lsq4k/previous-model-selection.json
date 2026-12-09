@@ -1,0 +1,55 @@
+{
+  "baseline_version": "v1",
+  "variant": "distilled-int4",
+  "status": "selected and active locally",
+  "selection": "lowest exported int4 validation cross-entropy among measured optimization candidates on identical sampled validation windows",
+  "checkpoint": "artifacts/versions/v1-distilled-int4/student-master.pt",
+  "checkpoint_sha256": "09144f97099828af80e148a037a9510043c647dd7fbefd9322f41b5c29a70cbf",
+  "selected_eval_precision": "int4 reconstructed with persisted learned FP16 scales",
+  "selected_validation_ce_nats": 4.366039687395096,
+  "selected_validation_perplexity": 78.73121325429348,
+  "validation_predictions": 163840,
+  "canonical_bundle": "artifacts/versions/v1-distilled-int4",
+  "release_manifest": "artifacts/versions/v1-distilled-int4/release.json",
+  "quantized_artifact": {
+    "path": "artifacts/model.bin",
+    "sha256": "71fd0f31d477a13719b5c49db3fc9178c1b93ba2bc3a3c385a6e0695d5564fc6",
+    "profile": "mixed16",
+    "method": "quantization-aware distillation with learned group scales",
+    "bytes": 15036876,
+    "flash_margin_bytes": 36404,
+    "validation_perplexity": 78.73121325429348,
+    "report": "artifacts/quantization_report.json",
+    "distillation_report": "artifacts/distillation_report.json",
+    "quality_status": "selected distilled int4 model; material gap to original FP32 teacher remains",
+    "device_verified": false
+  },
+  "distillation": {
+    "teacher_checkpoint": "artifacts/versions/v1/model-fp32.pt",
+    "teacher_sha256": "331eb6154d78911c58c6c2a255df51268f6d44068d744144425eadf587ebc6f6",
+    "hard_ce_weight": 0.5,
+    "teacher_kl_weight": 0.5,
+    "temperature": 1.0,
+    "normalization": "mean per next-token prediction",
+    "fixed_ratio_qat_updates": 1000,
+    "learned_scale_qat_updates": 1000,
+    "architecture_reduced": false
+  },
+  "fp32_baseline": {
+    "checkpoint": "artifacts/versions/v1/model-fp32.pt",
+    "checkpoint_sha256": "331eb6154d78911c58c6c2a255df51268f6d44068d744144425eadf587ebc6f6",
+    "selected_validation_ce_nats": 4.018087714910507,
+    "selected_validation_perplexity": 55.59469121262315,
+    "completed_updates_in_selected_weights": 46501,
+    "full_experiment_completed_updates": 50000,
+    "initial_quantized_artifact": "artifacts/versions/v1/model.bin",
+    "initial_quantized_validation_perplexity": 115.76020994654542,
+    "original_selection_record": "artifacts/versions/v1-distilled-int4/initial-model-selection.json"
+  },
+  "limitations": [
+    "Sampled validation and validation-based selection, not an independent test set",
+    "Student and teacher have the same architecture; deployment-size reduction comes from quantization",
+    "Illustrative generations include immediate stopping, role drift and repetition",
+    "Host image/memory checks do not prove physical ESP32 execution or whole-firmware fit"
+  ]
+}

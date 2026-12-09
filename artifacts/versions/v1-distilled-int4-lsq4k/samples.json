@@ -1,0 +1,33 @@
+{
+  "checkpoint_sha256": "8710070f38107e14e3b981681a423ede011e3b4b114e40c6bc7d84e3bdb8984a",
+  "precision": "export-reconstructed int4 weights, FP32 activations",
+  "samples": [
+    {
+      "prompt": "Era uma vez uma menina que encontrou uma estrela no jardim.",
+      "seed": 17,
+      "temperature": 0.8,
+      "top_k": 40,
+      "max_new_tokens": 128,
+      "eos_token_id": 0,
+      "stop_reason": "eot",
+      "generated_token_ids": [],
+      "continuation": ""
+    },
+    {
+      "prompt": "O pequeno dragão tinha medo de voar, até que um dia",
+      "seed": 18,
+      "temperature": 0.8,
+      "top_k": 40,
+      "max_new_tokens": 128,
+      "eos_token_id": 0,
+      "stop_reason": "eot",
+      "generated_token_ids": [
+        1830
+      ],
+      "continuation": "…"
+    }
+  ],
+  "limitations": [
+    "illustrative stochastic samples, not a narrative-quality benchmark"
+  ]
+}

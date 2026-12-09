@@ -1,0 +1,180 @@
+{
+  "schema_version": 1,
+  "scope": "Best unquantized teacher and selected distilled INT4 artifact; no intermediate checkpoints or datasets.",
+  "roles": {
+    "best_fp32": {
+      "checkpoint": "artifacts/versions/v1/model-fp32.pt",
+      "evaluation": "artifacts/versions/v1/evaluation.json",
+      "perplexity": 55.59469121262315
+    },
+    "student_master": {
+      "checkpoint": "artifacts/versions/v1-distilled-int4-lsq4k/student-master.pt",
+      "evaluation": "artifacts/versions/v1-distilled-int4-lsq4k/evaluation.json",
+      "perplexity": 70.39536766022404
+    },
+    "selected_int4": {
+      "checkpoint": "artifacts/versions/v1-distilled-int4-lsq4k/model.bin",
+      "evaluation": "artifacts/versions/v1-distilled-int4-lsq4k/evaluation.json",
+      "perplexity": 73.98005136609565,
+      "selected_lsq_updates": 3600,
+      "completed_lsq_budget": 4000
+    }
+  },
+  "files": {
+    "artifacts/versions/v1-distilled-int4-lsq4k/MODEL_CARD.md": {
+      "sha256": "d99738032391a648e8bb4cf9ef5b4abb759dcfff321a7d870aa364981a4a7378",
+      "bytes": 7544,
+      "storage": "git"
+    },
+    "artifacts/versions/v1-distilled-int4-lsq4k/SHA256SUMS": {
+      "sha256": "ce4128ecbff7c02aa1badd8eee768a67162a970c0214806f86ddbf7cef53f0dd",
+      "bytes": 2305,
+      "storage": "git"
+    },
+    "artifacts/versions/v1-distilled-int4-lsq4k/data-manifest.json": {
+      "sha256": "585aae0913abb80cee7daba50b6ea158ed3cf1259d2f98478aae553dab31e841",
+      "bytes": 952,
+      "storage": "git"
+    },
+    "artifacts/versions/v1-distilled-int4-lsq4k/distillation_report.json": {
+      "sha256": "3df3244f645cabf7577dd7b9d7de679fff1466472bf0edd009261ee324c9d2cd",
+      "bytes": 2240,
+      "storage": "git"
+    },
+    "artifacts/versions/v1-distilled-int4-lsq4k/evaluation.json": {
+      "sha256": "c45e38b40e7ae6a0e4b86baee7237c72470eedc8f717a7faf15916d6e3a29d7d",
+      "bytes": 3889,
+      "storage": "git"
+    },
+    "artifacts/versions/v1-distilled-int4-lsq4k/fixed-ratio-qat-metrics.json": {
+      "sha256": "290c3bac939061cf3a53a41394b28349e0d0cef19e949fdfbbe1877a1361e463",
+      "bytes": 188440,
+      "storage": "git"
+    },
+    "artifacts/versions/v1-distilled-int4-lsq4k/golden.npz": {
+      "sha256": "e6a88068004be6bdfdedf14cb5208616485f14cb7f115932c838225d4db697c1",
+      "bytes": 131614,
+      "storage": "git"
+    },
+    "artifacts/versions/v1-distilled-int4-lsq4k/golden.txt": {
+      "sha256": "4166d97960940ba6cdea28b8e5ca726eabfcc2ed1e1f8437436960db47697e30",
+      "bytes": 327852,
+      "storage": "git"
+    },
+    "artifacts/versions/v1-distilled-int4-lsq4k/gpu.csv": {
+      "sha256": "c76b766e3d674eb36d902d700e84ad84dfe4877e4db19aa8fd181c9444b93d62",
+      "bytes": 27869,
+      "storage": "git"
+    },
+    "artifacts/versions/v1-distilled-int4-lsq4k/gpu.json": {
+      "sha256": "487a5c1d580daef2cde71ba490e2823b8453b213e9526e980c92f869348fade4",
+      "bytes": 2014,
+      "storage": "git"
+    },
+    "artifacts/versions/v1-distilled-int4-lsq4k/host-golden.log": {
+      "sha256": "5916146b0e7807a656ead9b79d82de2ea5e15d3e9b58565a5f8e899e2e35b6b7",
+      "bytes": 505,
+      "storage": "git"
+    },
+    "artifacts/versions/v1-distilled-int4-lsq4k/host-staging.log": {
+      "sha256": "c64617e1ca57e2c7d627e1e0f18d4b42e23a254f0b6ba1fd2af56591f8309ddb",
+      "bytes": 3175,
+      "storage": "git"
+    },
+    "artifacts/versions/v1-distilled-int4-lsq4k/launch.json": {
+      "sha256": "57655880aabeadb721649e3d7b9f395441caf7ecc3be38ac1312ac0fd03ca1f6",
+      "bytes": 1084,
+      "storage": "git"
+    },
+    "artifacts/versions/v1-distilled-int4-lsq4k/memory.json": {
+      "sha256": "5338eb35ba2d337cd68413e0a2cbea220d3b3e1500b4c62325d56631cce1cee3",
+      "bytes": 365,
+      "storage": "git"
+    },
+    "artifacts/versions/v1-distilled-int4-lsq4k/metadata.json": {
+      "sha256": "a1dbc87697889d2af17ca982a18e2d8c101dc72a9eb95becf334faa8a187c25f",
+      "bytes": 37909,
+      "storage": "git"
+    },
+    "artifacts/versions/v1-distilled-int4-lsq4k/model.bin": {
+      "sha256": "7f03bd53e47db5063cfc7529ca67f30486a6176e723bc101c587d8760d3b03ef",
+      "bytes": 15036876,
+      "storage": "git-lfs"
+    },
+    "artifacts/versions/v1-distilled-int4-lsq4k/ppl-fp32.log": {
+      "sha256": "1a48cc97ba1d636f32aeb56abc0b4048fec7795bae1c699551c73ebc06bc944a",
+      "bytes": 67,
+      "storage": "git"
+    },
+    "artifacts/versions/v1-distilled-int4-lsq4k/ppl-int8.log": {
+      "sha256": "f961dc773abb4729044319f0c38bf3372529138f309d817e973f5cfd8097648b",
+      "bytes": 67,
+      "storage": "git"
+    },
+    "artifacts/versions/v1-distilled-int4-lsq4k/previous-model-selection.json": {
+      "sha256": "18bbaa13b3ebbe7036e82a15dceebe98924fd4699590423108b949617c0c6c38",
+      "bytes": 2822,
+      "storage": "git"
+    },
+    "artifacts/versions/v1-distilled-int4-lsq4k/prior-lsq-metrics.json": {
+      "sha256": "4bec9e10713299b53ae1d9d63e7dc1b4f60d3fc41a2d4e4b124385fb1f6fad51",
+      "bytes": 190868,
+      "storage": "git"
+    },
+    "artifacts/versions/v1-distilled-int4-lsq4k/python-sequential.json": {
+      "sha256": "237353efdaf1dcf0dd4daf02f6ad2667a761c8e7ecc8b4508af402d865d34f2b",
+      "bytes": 214,
+      "storage": "git"
+    },
+    "artifacts/versions/v1-distilled-int4-lsq4k/quantization_report.json": {
+      "sha256": "cea54ccc47ee79f631672dbd5cc4381a1fc506e6d50c6d0d33972a9431bab1d4",
+      "bytes": 8572,
+      "storage": "git"
+    },
+    "artifacts/versions/v1-distilled-int4-lsq4k/release.json": {
+      "sha256": "858f559658febec51e6e7879e08ef4fbae64de5330c62f10e108e78fe1e3d5b6",
+      "bytes": 5010,
+      "storage": "git"
+    },
+    "artifacts/versions/v1-distilled-int4-lsq4k/samples.json": {
+      "sha256": "abdd3b9d13fea766873ff6966643ba053393dd9fd5701fa7df5fb9c118034af4",
+      "bytes": 887,
+      "storage": "git"
+    },
+    "artifacts/versions/v1-distilled-int4-lsq4k/source.diff": {
+      "sha256": "2eac432ef6675777dc12513cd7557cd7c19df719e20f4224e3b3d1738fda4e99",
+      "bytes": 55175,
+      "storage": "git"
+    },
+    "artifacts/versions/v1-distilled-int4-lsq4k/source.tar.gz": {
+      "sha256": "3ef115e2944ef449960a4f1a4287bad97345bf27abe54ec563f10669a8916a01",
+      "bytes": 147731,
+      "storage": "git"
+    },
+    "artifacts/versions/v1-distilled-int4-lsq4k/student-master.pt": {
+      "sha256": "8710070f38107e14e3b981681a423ede011e3b4b114e40c6bc7d84e3bdb8984a",
+      "bytes": 350756657,
+      "storage": "git-lfs"
+    },
+    "artifacts/versions/v1-distilled-int4-lsq4k/tokenizer.json": {
+      "sha256": "8340880bc9c5f66f05cde2e9a22479d00510a93b3cdefbcd8d3cca5e99298721",
+      "bytes": 2591874,
+      "storage": "git"
+    },
+    "artifacts/versions/v1-distilled-int4-lsq4k/training_metrics.json": {
+      "sha256": "ff4d9d581da99ef6fec303be895e017aee9c01d40ac98e20739d7aa26265d862",
+      "bytes": 732104,
+      "storage": "git"
+    },
+    "artifacts/versions/v1/evaluation.json": {
+      "sha256": "28d1035126f8fc6ddaff22e056dd245e5ac87b4b2f8db3a5b5c9c49d9fa637fb",
+      "bytes": 3625,
+      "storage": "git"
+    },
+    "artifacts/versions/v1/model-fp32.pt": {
+      "sha256": "331eb6154d78911c58c6c2a255df51268f6d44068d744144425eadf587ebc6f6",
+      "bytes": 346547539,
+      "storage": "git-lfs"
+    }
+  }
+}

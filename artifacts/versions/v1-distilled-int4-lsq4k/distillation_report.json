@@ -1,0 +1,56 @@
+{
+  "status": "completed",
+  "method": "quantization-aware knowledge distillation with learned group scales",
+  "teacher": {
+    "checkpoint": "artifacts/versions/v1/model-fp32.pt",
+    "sha256": "331eb6154d78911c58c6c2a255df51268f6d44068d744144425eadf587ebc6f6",
+    "reference_perplexity": 55.59469121262315,
+    "frozen": true
+  },
+  "student": {
+    "checkpoint": "student-master.pt",
+    "sha256": "8710070f38107e14e3b981681a423ede011e3b4b114e40c6bc7d84e3bdb8984a",
+    "architecture_same_as_teacher": true,
+    "unique_parameters": 28869920,
+    "selected_quantized_perplexity": 73.98005136609565,
+    "unquantized_master_perplexity": 70.39536766022404
+  },
+  "objective": {
+    "hard_next_token_ce_weight": 0.5,
+    "teacher_to_student_kl_weight": 0.5,
+    "temperature": 1.0,
+    "kl_normalization": "mean per predicted token"
+  },
+  "stages": [
+    {
+      "method": "fixed-ratio QAT with teacher",
+      "optimizer_updates": 1000,
+      "selected_updates": 1000,
+      "metrics": "fixed-ratio-qat-metrics.json"
+    },
+    {
+      "method": "LSQ-inspired learned-scale QAT with original teacher",
+      "optimizer_updates": 1000,
+      "selected_updates": 1000,
+      "metrics": "prior-lsq-metrics.json"
+    },
+    {
+      "method": "continued learned-scale QAT with original FP32 teacher",
+      "optimizer_updates_completed": 3000,
+      "selected_additional_updates": 2600,
+      "cumulative_lsq_budget": 4000,
+      "selected_cumulative_lsq_updates": 3600,
+      "metrics": "training_metrics.json",
+      "source_rng_mode": "legacy_batch_replay_torch_seed_reset",
+      "legacy_rng_limitation": "torch RNG was not saved; reset to declared seed; not exact crash resume"
+    }
+  ],
+  "compression": "same architecture and parameter count; smaller deployment bytes come from int4 weights and FP16 scales, not structural distillation",
+  "device_verified": false,
+  "limitations": [
+    "sampled validation and validation-based model selection, not an independent test",
+    "material quality gap to original FP32 teacher remains",
+    "illustrative samples include immediate stopping, character-role drift and repetition",
+    "new illustrative prompts stop almost immediately; no narrative-quality improvement established"
+  ]
+}
