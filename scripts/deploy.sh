@@ -7,19 +7,25 @@ cd "$ROOT"
 
 usage() {
   cat >&2 <<'USAGE'
-usage: PORT=/dev/ttyACM0 scripts/deploy.sh
+usage: [PORT=/dev/ttyACM0] scripts/deploy.sh [--build-only]
 
 Builds the headers from the selected Historinhas artifact, verifies the model
 and tokenizer on the host, compiles the firmware, then flashes the model and
 firmware. Artifact paths may be overridden with ARTIFACTS, MODEL, TOKENIZER,
-and GOLDEN.
+and GOLDEN. --build-only runs generation, host validation, and compilation
+without discovering a serial port, requiring esptool, or uploading anything.
 USAGE
   exit 2
 }
 
-[ "$#" -eq 0 ] || usage
+BUILD_ONLY=0
+case "$#:${1:-}" in
+  0:) ;;
+  1:--build-only) BUILD_ONLY=1 ;;
+  *) usage ;;
+esac
 
-ARTIFACTS=${ARTIFACTS:-artifacts}
+ARTIFACTS=${ARTIFACTS:-artifacts/versions/v1-distilled-int4-lsq4k}
 MODEL=${MODEL:-$ARTIFACTS/model.bin}
 TOKENIZER=${TOKENIZER:-$ARTIFACTS/tokenizer.json}
 GOLDEN=${GOLDEN:-$ARTIFACTS/golden.txt}
@@ -50,8 +56,8 @@ for file in "$MODEL" "$TOKENIZER"; do
 done
 if [ "$missing" -ne 0 ]; then
   cat >&2 <<'EOF_HINT'
-required artifacts are missing. Train and export locally, or download a
-published, hash-pinned Historinhas release with scripts/fetch_model.sh.
+Required artifacts are missing. Run git lfs pull to fetch the selected
+model bundle, or check your ARTIFACTS/MODEL/TOKENIZER overrides.
 EOF_HINT
   exit 1
 fi
@@ -65,6 +71,12 @@ need uv
 need cc
 need python3
 
+CANONICAL=artifacts/versions/v1-distilled-int4-lsq4k
+if [ "$ARTIFACTS" = "$CANONICAL" ] && [ "$MODEL" = "$CANONICAL/model.bin" ] && \
+   [ "$TOKENIZER" = "$CANONICAL/tokenizer.json" ] && [ "$GOLDEN" = "$CANONICAL/golden.txt" ]; then
+  python3 scripts/verify_model_storage.py --deployment-only
+fi
+
 find_esptool() {
   for candidate in esptool esptool.py; do
     command -v "$candidate" >/dev/null 2>&1 && { echo "$candidate"; return; }
@@ -75,17 +87,6 @@ find_esptool() {
   echo "esptool not found. Install it or set ARDUINO_DATA_DIR." >&2
   exit 1
 }
-ESPTOOL=$(find_esptool)
-
-if [ -z "${PORT:-}" ]; then
-  case "$(uname -s)" in
-    Linux) PORT_PATTERN='/dev/ttyACM*' ;;
-    Darwin) PORT_PATTERN='/dev/cu.usbmodem*' ;;
-    *) echo "unsupported OS; set PORT=..." >&2; exit 1 ;;
-  esac
-  PORT=$(ls $PORT_PATTERN 2>/dev/null | head -1 || true)
-  [ -n "$PORT" ] || { echo "no $PORT_PATTERN found; connect the board or set PORT=..." >&2; exit 1; }
-fi
 
 mkdir -p "$SKETCH/generated"
 LOCK="$SKETCH/generated/.deploy-lock"
@@ -127,6 +128,22 @@ BUILD_DIR="$RUN_DIR/build"
 printf '=== Compile firmware ===\n'
 step 2 "compile firmware" arduino-cli compile --fqbn "$FQBN" \
   --build-property 'compiler.optimization_flags=-O3' --build-path "$BUILD_DIR" "$SKETCH"
+
+if [ "$BUILD_ONLY" -eq 1 ]; then
+  echo "Build-only complete: headers, host validation, and firmware compilation passed; nothing uploaded."
+  exit 0
+fi
+
+ESPTOOL=$(find_esptool)
+if [ -z "${PORT:-}" ]; then
+  case "$(uname -s)" in
+    Linux) PORT_PATTERN='/dev/ttyACM*' ;;
+    Darwin) PORT_PATTERN='/dev/cu.usbmodem*' ;;
+    *) echo "unsupported OS; set PORT=..." >&2; exit 1 ;;
+  esac
+  PORT=$(ls $PORT_PATTERN 2>/dev/null | head -1 || true)
+  [ -n "$PORT" ] || { echo "no $PORT_PATTERN found; connect the board or set PORT=..." >&2; exit 1; }
+fi
 
 BYTES=$(wc -c < "$MODEL" | tr -d ' ')
 if [ "$BYTES" -gt "$PART_BYTES" ]; then

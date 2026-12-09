@@ -1,6 +1,7 @@
 # Architecture diagrams
 
-These diagrams describe the deployed Historinhas system. Each diagram is stored
+These diagrams describe the selected distilled INT4 Historinhas architecture and intended deployment,
+not verified execution on a board. Each diagram is stored
 in two forms:
 
 - `.drawio`: editable source for draw.io / diagrams.net.
@@ -10,7 +11,7 @@ in two forms:
 | --- | --- |
 | [Flash layout](flash-layout.svg) | ESP32-S3 N16R8 partitions and the model/firmware deployment flow. |
 | [UTF-8 ByteLevel BPE tokenizer](bpe-tokenizer.svg) | Tokenizer training, BTK1 packing, device encoding, decoding, and conformance testing. |
-| [PLE decoder architecture](ple-architecture.svg) | The V2 PLE model configuration, per-layer conditioning path, decoder block, and memory access tiers. |
+| [PLE decoder architecture](ple-architecture.svg) | The selected PLE model configuration, per-layer conditioning path, decoder block, and memory access tiers. |
 
 ## Editing and exporting
 
@@ -25,8 +26,12 @@ drawio --export --format svg --theme light --embed-svg-fonts false \
 
 Repeat the command for the other two sources. The labels and values must remain
 consistent with `firmware/historinhas/partitions.csv`,
-`runtime/bpe_tokenizer.h`, and `artifacts/metadata.json` when the V2 artifact is
-being documented.
+`runtime/bpe_tokenizer.h`, and
+`artifacts/versions/v1-distilled-int4-lsq4k/metadata.json`. This is the sole
+deployment bundle; teacher/master checkpoints are training provenance, not
+alternative deployments. See [flashing](../FLASHING.md) for clone, LFS hydration
+and board-free compilation. Diagram arrows describe intended data flow, not
+physical board verification.
 
 ## Previews
 

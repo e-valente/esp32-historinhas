@@ -29,7 +29,7 @@
         <mxCell id="10" value="0x009000" style="html=1;strokeColor=none;fillColor=none;fontColor=#334155;fontSize=10;align=right;verticalAlign=middle;whiteSpace=wrap;" vertex="1" parent="1">
           <mxGeometry x="55" y="195" width="88" height="18" as="geometry" />
         </mxCell>
-        <mxCell id="11" value="Unallocated 8 KiB" style="whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#CBD5E1;fontColor=#0F172A;fontSize=11;align=center;verticalAlign=middle;spacing=7;fontStyle=1;" vertex="1" parent="1">
+        <mxCell id="11" value="Boot metadata 8 KiB" style="whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#CBD5E1;fontColor=#0F172A;fontSize=11;align=center;verticalAlign=middle;spacing=7;fontStyle=1;" vertex="1" parent="1">
           <mxGeometry x="155" y="241" width="180" height="22" as="geometry" />
         </mxCell>
         <mxCell id="12" value="0x00E000" style="html=1;strokeColor=none;fillColor=none;fontColor=#334155;fontSize=10;align=right;verticalAlign=middle;whiteSpace=wrap;" vertex="1" parent="1">
@@ -41,7 +41,7 @@
         <mxCell id="14" value="0x010000" style="html=1;strokeColor=none;fillColor=none;fontColor=#334155;fontSize=10;align=right;verticalAlign=middle;whiteSpace=wrap;" vertex="1" parent="1">
           <mxGeometry x="55" y="255" width="88" height="18" as="geometry" />
         </mxCell>
-        <mxCell id="15" value="model Memory-mapped `model.bin` 14.375 MiB" style="whiteSpace=wrap;html=1;fillColor=#7E22CE;strokeColor=#0F172A;fontColor=#FFFFFF;fontSize=11;align=center;verticalAlign=middle;spacing=7;fontStyle=1;" vertex="1" parent="1">
+        <mxCell id="15" value="model Memory-mapped model.bin 14.375 MiB" style="whiteSpace=wrap;html=1;fillColor=#7E22CE;strokeColor=#0F172A;fontColor=#FFFFFF;fontSize=11;align=center;verticalAlign=middle;spacing=7;fontStyle=1;" vertex="1" parent="1">
           <mxGeometry x="155" y="391" width="180" height="310" as="geometry" />
         </mxCell>
         <mxCell id="16" value="0x190000" style="html=1;strokeColor=none;fillColor=none;fontColor=#334155;fontSize=10;align=right;verticalAlign=middle;whiteSpace=wrap;" vertex="1" parent="1">
@@ -59,7 +59,7 @@
         <mxCell id="20" value="DEPLOYMENT AND RUNTIME PATH" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#CBD5E1;fontColor=#334155;fontSize=12;fontStyle=1;align=left;verticalAlign=top;spacingTop=8;spacingLeft=10;" vertex="1" parent="1">
           <mxGeometry x="500" y="120" width="640" height="660" as="geometry" />
         </mxCell>
-        <mxCell id="21" value="&lt;b&gt;artifacts/model.bin&lt;/b&gt;&lt;br/&gt;Int4 PLE image&lt;br/&gt;14,912,348 bytes for V2" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#DCFCE7;strokeColor=#15803D;fontColor=#0F172A;fontSize=13;align=center;verticalAlign=middle;spacing=7;" vertex="1" parent="1">
+        <mxCell id="21" value="&lt;b&gt;Selected INT4 model&lt;/b&gt;&lt;br/&gt;model.bin&lt;br/&gt;15,036,876 bytes" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#DCFCE7;strokeColor=#15803D;fontColor=#0F172A;fontSize=13;align=center;verticalAlign=middle;spacing=7;" vertex="1" parent="1">
           <mxGeometry x="550" y="185" width="230" height="82" as="geometry" />
         </mxCell>
         <mxCell id="22" value="&lt;b&gt;scripts/deploy.sh&lt;/b&gt;&lt;br/&gt;Reads the model offset and capacity&lt;br/&gt;from partitions.csv" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#F8FAFC;strokeColor=#2563EB;fontColor=#0F172A;fontSize=13;align=center;verticalAlign=middle;spacing=7;" vertex="1" parent="1">

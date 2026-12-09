@@ -1,4 +1,4 @@
-"""Offline tests for the single-model deployment flow."""
+"""Synthetic tool-stub orchestration tests, not scientific/model validation."""
 
 import os
 import subprocess
@@ -20,6 +20,10 @@ class DeployHarness(unittest.TestCase):
         target = self.repo / "scripts/deploy.sh"
         target.write_text(SCRIPT.read_text())
         target.chmod(0o755)
+        (self.repo / "scripts/verify_model_storage.py").write_text(
+            'import os, sys\nfrom pathlib import Path\n'
+            'with Path(os.environ["CALL_LOG"]).open("a") as log: log.write("storage " + " ".join(sys.argv[1:]) + "\\n")\n'
+            'sys.exit(int(os.environ.get("STORAGE_STATUS", "0")))\n')
         sketch = self.repo / "firmware/historinhas"
         (sketch / "tools").mkdir(parents=True)
         (sketch / "partitions.csv").write_bytes(
@@ -46,7 +50,7 @@ echo wrote ${out:-nothing}
 echo PASS''')
         self.stub("cc", '''previous=""
 for arg in "$@"; do
-  if [ "$previous" = "-o" ]; then printf '#!/bin/sh\\nexit 0\\n' > "$arg"; chmod +x "$arg"; fi
+  if [ "$previous" = "-o" ]; then printf '#!/bin/sh\\necho "host $*" >> "$CALL_LOG"\\nexit "${HOST_STATUS:-0}"\\n' > "$arg"; chmod +x "$arg"; fi
   previous="$arg"
 done''')
 
@@ -66,7 +70,7 @@ done''')
 
     def run_deploy(self, *args, **extra):
         env = dict(os.environ, PATH=f"{self.bin}:{os.environ['PATH']}",
-                   CALL_LOG=str(self.log), PORT=str(self.port))
+                   CALL_LOG=str(self.log), PORT=str(self.port), ARTIFACTS="artifacts")
         env.update(extra)
         return subprocess.run(["bash", "scripts/deploy.sh", *args], cwd=self.repo,
                               text=True, capture_output=True, env=env)
@@ -85,6 +89,7 @@ class TestDeployment(DeployHarness):
         result = self.run_deploy()
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("missing artifact", result.stderr)
+        self.assertIn("git lfs pull", result.stderr)
         self.assertEqual(self.calls(), [])
 
     def test_full_flow_generates_gates_compiles_then_flashes(self):
@@ -131,6 +136,95 @@ class TestDeployment(DeployHarness):
         self.assertEqual(len(uv_calls), 3)
         self.assertTrue(all("--no-project" in call for call in uv_calls))
         self.assertEqual(sum("tokenizers==0.23.1" in call for call in uv_calls), 2)
+
+    def test_build_only_runs_all_gates_without_port_or_esptool_lookup(self):
+        self.artifacts(golden=True)
+        # A shell guard catches lookup even if esptool is installed on the host.
+        guard = Path(self.tmp.name) / "guard.sh"
+        guard.write_text('command() { case "$*" in *esptool*) echo forbidden-esptool-lookup >&2; exit 97;; esac; builtin command "$@"; }\n')
+        self.stub("uname", "exit 98")
+        result = self.run_deploy("--build-only", PORT="", BASH_ENV=str(guard))
+        self.assertEqual(result.returncode, 0, result.stderr)
+        calls = self.calls()
+        self.assertEqual([c.split()[0] for c in calls],
+                         ["uv", "uv", "cc", "host", "cc", "host", "uv", "arduino-cli"])
+        self.assertIn("host artifacts/model.bin artifacts/golden.txt", calls)
+        self.assertIn("host artifacts/model.bin", calls)
+        self.assertIn("generate_tokenizer_header.py", calls[1])
+        self.assertIn("verify_tokenizer.py", calls[6])
+        self.assertIn("arduino-cli compile", calls[-1])
+        self.assertIn("nothing uploaded", result.stdout)
+        self.assertFalse((self.repo / "firmware/historinhas/generated/.deploy-lock").exists())
+
+    def test_build_only_ignores_invalid_explicit_port(self):
+        self.artifacts()
+        result = self.run_deploy("--build-only", PORT="/does/not/exist")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertFalse(any("upload" in c or "esptool" in c for c in self.calls()))
+
+    def test_default_is_selected_bundle(self):
+        selected = "artifacts/versions/v1-distilled-int4-lsq4k"
+        self.artifacts(selected, golden=True)
+        result = self.run_deploy("--build-only", ARTIFACTS="")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn(f"host {selected}/model.bin {selected}/golden.txt", self.calls())
+        self.assertEqual(self.calls()[0], "storage --deployment-only")
+
+    def test_canonical_storage_failure_stops_before_generation(self):
+        self.artifacts("artifacts/versions/v1-distilled-int4-lsq4k", golden=True)
+        result = self.run_deploy("--build-only", ARTIFACTS="", STORAGE_STATUS="15")
+        self.assertEqual(result.returncode, 15, result.stderr)
+        self.assertEqual(self.calls(), ["storage --deployment-only"])
+
+    def test_individual_overrides_take_precedence(self):
+        target = self.artifacts("custom", golden=True)
+        result = self.run_deploy("--build-only", ARTIFACTS="missing",
+                                 MODEL=str(target / "model.bin"),
+                                 TOKENIZER=str(target / "tokenizer.json"),
+                                 GOLDEN=str(target / "golden.txt"))
+        self.assertEqual(result.returncode, 0, result.stderr)
+        calls = "\n".join(self.calls())
+        self.assertIn(f"--tokenizer {target}/tokenizer.json", calls)
+        self.assertIn(f"host {target}/model.bin {target}/golden.txt", calls)
+        self.assertNotIn("storage ", calls)
+
+    def test_build_only_host_failure_prevents_compile(self):
+        self.artifacts(golden=True)
+        result = self.run_deploy("--build-only", HOST_STATUS="13")
+        self.assertEqual(result.returncode, 13, result.stderr)
+        self.assertNotIn("arduino-cli", "\n".join(self.calls()))
+
+    def test_build_only_compile_failure_propagates(self):
+        self.artifacts()
+        self.stub("arduino-cli", "exit 14")
+        result = self.run_deploy("--build-only")
+        self.assertEqual(result.returncode, 14, result.stderr)
+        self.assertNotIn("Build-only complete", result.stdout)
+
+    def test_staging_failure_without_golden_prevents_compile(self):
+        self.artifacts()
+        result = self.run_deploy("--build-only", HOST_STATUS="16")
+        self.assertEqual(result.returncode, 16, result.stderr)
+        self.assertNotIn("arduino-cli", "\n".join(self.calls()))
+
+    def test_generation_and_tokenizer_failures_prevent_compile_or_upload(self):
+        self.artifacts(golden=True)
+        for tool in ("generate_vocab.py", "generate_tokenizer_header.py", "verify_tokenizer.py"):
+            for args in ((), ("--build-only",)):
+                with self.subTest(tool=tool, args=args):
+                    self.log.unlink(missing_ok=True)
+                    self.stub("uv", f'case "$*" in *{tool}*) exit 17;; esac')
+                    result = self.run_deploy(*args)
+                    self.assertEqual(result.returncode, 17, result.stderr)
+                    calls = "\n".join(self.calls())
+                    self.assertNotIn("arduino-cli", calls)
+                    self.assertNotIn("esptool", calls)
+
+    def test_build_only_rejects_extra_arguments(self):
+        result = self.run_deploy("--build-only", "unexpected")
+        self.assertEqual(result.returncode, 2)
+        self.assertIn("[--build-only]", result.stderr)
+        self.assertEqual(self.calls(), [])
 
 
 if __name__ == "__main__":

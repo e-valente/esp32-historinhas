@@ -109,7 +109,7 @@ static void display_stats(float tok_s, float ms) {
   oled.setTextSize(1);
   oled.setCursor(0, 0);  oled.print("ESP32-S3  PLE LLM");
   oled.setCursor(0, 14); oled.print("28.9M params");
-  oled.setCursor(0, 24); oled.print("in 320KB of RAM");
+  oled.setCursor(0, 24); oled.print("INT4 flash + PSRAM");
   oled.setTextSize(2);
   oled.setCursor(0, 40); oled.print(tok_s, 1); oled.print(" tok/s");
   oled.setTextSize(1);
@@ -182,7 +182,7 @@ static void display_stats(float tok_s, float ms) {
   tft.setCursor(4, 10);  tft.print("ESP32-S3");
   tft.setCursor(4, 40);  tft.print("PLE TinyLM");
   tft.setCursor(4, 90);  tft.print("28.9M params");
-  tft.setCursor(4, 120); tft.print("in 320KB RAM");
+  tft.setCursor(4, 120); tft.print("INT4 flash + PSRAM");
   tft.setTextSize(3);
   tft.setCursor(4, 170); tft.print(tok_s, 1); tft.print(" t/s");
   tft.setTextSize(2);

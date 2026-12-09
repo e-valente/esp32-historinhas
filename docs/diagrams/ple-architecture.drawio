@@ -8,10 +8,10 @@
         <mxCell id="3" value="PLE decoder architecture" style="html=1;strokeColor=none;fillColor=none;fontColor=#0F172A;fontSize=24;align=left;verticalAlign=middle;whiteSpace=wrap;fontStyle=1;" vertex="1" parent="1">
           <mxGeometry x="30" y="20" width="1160" height="34" as="geometry"/>
         </mxCell>
-        <mxCell id="4" value="The deployed Historinhas PLE configuration and its memory access paths." style="html=1;strokeColor=none;fillColor=none;fontColor=#64748B;fontSize=11;align=left;verticalAlign=middle;whiteSpace=wrap;" vertex="1" parent="1">
+        <mxCell id="4" value="The selected Historinhas PLE configuration and its intended memory access paths." style="html=1;strokeColor=none;fillColor=none;fontColor=#64748B;fontSize=11;align=left;verticalAlign=middle;whiteSpace=wrap;" vertex="1" parent="1">
           <mxGeometry x="30" y="55" width="1160" height="24" as="geometry"/>
         </mxCell>
-        <mxCell id="5" value="Exported V2 configuration: vocabulary 32,768 • D=96 • 6 layers • 4 heads (24 dimensions each) • FFN=66 • PLE dimension=128 • context=256" style="html=1;strokeColor=none;fillColor=none;fontColor=#334155;fontSize=11;align=left;verticalAlign=middle;whiteSpace=wrap;" vertex="1" parent="1">
+        <mxCell id="5" value="Selected model configuration: vocabulary 32,768 • D=96 • 6 layers • 4 heads (24 dimensions each) • FFN=66 • PLE dimension=128 • context=256" style="html=1;strokeColor=none;fillColor=none;fontColor=#334155;fontSize=11;align=left;verticalAlign=middle;whiteSpace=wrap;" vertex="1" parent="1">
           <mxGeometry x="30" y="85" width="1180" height="22" as="geometry"/>
         </mxCell>
         <mxCell id="6" value="&lt;b&gt;Input token IDs&lt;/b&gt;&lt;br/&gt;T positions" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#DCFCE7;strokeColor=#15803D;fontColor=#0F172A;fontSize=12;align=center;verticalAlign=middle;spacing=7;" vertex="1" parent="1">
@@ -122,7 +122,7 @@
         <mxCell id="41" value="MEMORY / EXPORT VIEW" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#CBD5E1;fontColor=#334155;fontSize=12;fontStyle=1;align=left;verticalAlign=top;spacingTop=8;spacingLeft=10;" vertex="1" parent="1">
           <mxGeometry x="45" y="690" width="650" height="155" as="geometry"/>
         </mxCell>
-        <mxCell id="42" value="&lt;b&gt;Purple — dense core:&lt;/b&gt; used for every generated token; exported in int4 groups and staged as int8 in PSRAM.&lt;br/&gt;&lt;b&gt;Blue — sparse tables:&lt;/b&gt; one row lookup per token; stored in flash.&lt;br/&gt;&lt;b&gt;Yellow — stream:&lt;/b&gt; full output head scan per generated token. The V2 head is tied to the token embedding." style="html=1;strokeColor=none;fillColor=none;fontColor=#334155;fontSize=11;align=left;verticalAlign=middle;whiteSpace=wrap;" vertex="1" parent="1">
+        <mxCell id="42" value="&lt;b&gt;Purple — dense core:&lt;/b&gt; used for every generated token; exported in int4 groups and staged as int8 in PSRAM.&lt;br/&gt;&lt;b&gt;Blue — sparse tables:&lt;/b&gt; one row lookup per token; stored in flash.&lt;br/&gt;&lt;b&gt;Yellow — stream:&lt;/b&gt; full output head scan per generated token. The output head is tied to the token embedding." style="html=1;strokeColor=none;fillColor=none;fontColor=#334155;fontSize=11;align=left;verticalAlign=middle;whiteSpace=wrap;" vertex="1" parent="1">
           <mxGeometry x="70" y="727" width="590" height="62" as="geometry"/>
         </mxCell>
         <mxCell id="43" value="&lt;b&gt;PLE purpose:&lt;/b&gt; each layer receives a token-specific conditioning vector; the gate makes it multiplicative conditioning rather than a simple per-token bias." style="html=1;strokeColor=none;fillColor=none;fontColor=#334155;fontSize=11;align=left;verticalAlign=middle;whiteSpace=wrap;" vertex="1" parent="1">

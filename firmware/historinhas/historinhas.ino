@@ -1,6 +1,6 @@
 // PLE Historinhas inference on the ESP32-S3.
 //
-// The 28.9M-param model (14.9MB, 4-bit) lives in a flash 'model' partition,
+// The 28.9M-param model (15,036,876 bytes, INT4) lives in a flash 'model' partition,
 // memory-mapped. Placement follows reads-per-token rather than what happens to
 // fit:
 //

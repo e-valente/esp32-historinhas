@@ -4,25 +4,40 @@
   <img src="docs/assets/historinhas-logo.png" alt="Historinhas: an open storybook microchip" width="240">
 </p>
 
-Historinhas is a compact PLE language model that continues Brazilian Portuguese
-children's stories directly on an ESP32-S3 N16R8 with 16 MB flash and 8 MB
-PSRAM. It trains exclusively on the `texto` field of the
-[Boakpe/historinhas](https://huggingface.co/datasets/Boakpe/historinhas) dataset.
+Historinhas is a compact Portuguese PLE language model targeting the
+**ESP32-S3 N16R8: 16 MB flash and 8 MB PSRAM**. This repository ships the selected
+INT4 model, its exact tokenizer, inference firmware, and deployment tools.
+**You do not need a dataset, model training, or weight export to deploy it.**
 
-The project uses a UTF-8 ByteLevel BPE tokenizer without regex
-pre-tokenization. The Python pipeline and the ESP32 therefore produce identical
-token IDs for complete UTF-8 prompts.
+There is one supported deployment model. Earlier experimental variants are not
+deployment choices. The best FP32 teacher and the student's training checkpoint
+are preserved for research, not required on the microcontroller.
 
-## What this repository contains
+**Limits:** sampled validation and host checks are available. Physical board boot,
+peak application RAM, tokens/s, latency and energy have not been validated in this
+experiment. Two recorded generations stopped immediately or after an ellipsis;
+low perplexity does not establish satisfactory story quality.
 
-- A reproducible dataset preparation and training pipeline.
-- A PyTorch sampler for local inference from `.pt` checkpoints.
-- An exporter for the ESP32 `model.bin` format.
-- ESP32-S3 firmware with UTF-8 serial prompting.
-- Host-side tokenizer, golden-logit, and int8 staging verification gates.
+## Selected model
 
-Generated datasets, checkpoints, model binaries, and firmware build outputs are
-ignored by Git. They are local working files, not source files.
+| Property | Value |
+| --- | --- |
+| Canonical bundle | `artifacts/versions/v1-distilled-int4-lsq4k/` |
+| Architecture | 28,869,920 unique parameters; 6 layers, 4 heads, width 96; PLE 128 |
+| Tokenizer / context | UTF-8 ByteLevel BPE, vocabulary 32,768 / 256 tokens |
+| Stored weights | INT4 codes, learned FP16 group scales, FP32 norms |
+| Runtime | Dense core/head staged as INT8 in PSRAM; FP32 KV cache |
+| Exported INT4 validation PPL | **73.98005136609565** with FP32 activations |
+| Selected LSQ update / completed budget | 3,600 / 4,000 |
+| Model / partition / headroom | 15,036,876 / 15,073,280 / 36,404 bytes |
+| Explicit model PSRAM allocations | 5,416,128 bytes, excluding total firmware overhead |
+
+The same sampled validation protocol gives PPL 55.59469121262315 for the original
+FP32 teacher and 70.39536766022404 for the adapted FP32 student master. These are
+training states of the same architecture, not alternative deployment releases.
+Weights are in **Git LFS**; tokenizer, reports and hashes are ordinary Git files.
+See [model storage](models/README.md) and [the manifest](models/manifest.json).
+Datasets, intermediate checkpoints and generated build outputs remain ignored.
 
 ## Architecture diagrams
 
@@ -34,154 +49,58 @@ See [the diagrams index](docs/diagrams/README.md) for rendered previews and expo
 
 ## Requirements
 
-### Local training and inference
+For deployment: Python 3.12+, [uv](https://docs.astral.sh/uv/), Git,
+[Git LFS](https://git-lfs.com/), Bash, and a C compiler (`cc`). PlatformIO installs
+the ESP32 compiler, framework and flashing tool. First-time setup needs network
+access and disk space for these SDK packages. No GPU or dataset is needed.
 
-- Python 3.12 or later
-- [uv](https://docs.astral.sh/uv/)
-- Several GB of free disk space. The pinned raw dataset alone is about 1.63 GB;
-  prepared token bins and checkpoints require additional space.
+For flashing: an ESP32-S3 N16R8 and a USB data cable. The optional OLED panel is
+not required for serial operation. The no-board build below needs no serial port.
 
-### ESP32 deployment
+## 1. Clone and download the ready-to-use model
 
-- ESP32-S3 N16R8 board (16 MB flash, 8 MB PSRAM)
-- USB data cable and the board serial device, such as `/dev/ttyACM0`
-- `arduino-cli`, a C compiler, and `esptool` or `esptool.py`
-- Optional: PlatformIO for the alternate deployment flow
-
-## 1. Install the project dependencies
-
-From the repository root:
+Download only the deployment weight file, not the two large training checkpoints:
 
 ```bash
-uv sync
+GIT_LFS_SKIP_SMUDGE=1 git clone https://github.com/e-valente/esp32-historinhas.git
+cd esp32-historinhas
+git lfs install --local
+git lfs pull --include="artifacts/versions/v1-distilled-int4-lsq4k/model.bin"
+python3 scripts/verify_model_storage.py --deployment-only
 ```
 
-For the optional serial monitor provided by Python, install the `device` extra:
+The exact tokenizer, metadata, golden fixture, partition CSV and firmware sources
+are already in Git. A small text pointer instead of a model means the LFS download
+has not completed. To also retrieve both training checkpoints, run `git lfs pull`
+without an include filter and run the verifier without `--deployment-only`.
+
+Install the deployment tool separately from the training environment:
 
 ```bash
-uv sync --extra device
+uv tool install --python 3.12 'platformio==6.2.0'
 ```
 
-## 2. Download and prepare the dataset
+You do not need `uv sync`, PyTorch, CUDA, dataset preparation or an export step.
+The scripts use isolated tokenizer tooling through `uv`.
 
-The preparation command downloads the exact pinned dataset revision, verifies
-its byte count and SHA-256, normalizes line endings, creates deterministic
-document-level train/validation splits, trains the tokenizer on the training
-split, and writes `uint16` token bins.
+## 2. Verify and compile without a connected board
 
 ```bash
-uv run python -m research.prepare --vocab 32768
+bash scripts/deploy_pio.sh --build-only
+pio run -d firmware/historinhas -e n16r8 -t check_upload_tool
 ```
 
-The resulting layout is:
+This verifies artifact hashes, generates vocabulary and tokenizer headers from
+the supplied tokenizer, runs golden-logit, INT8-staging and UTF-8 conformance
+checks, and cross-compiles the firmware. It does not discover a serial port or
+upload anything. The first build downloads the pinned ESP32 platform, framework
+and display libraries declared in `firmware/historinhas/platformio.ini`.
 
-```text
-data/
-└── vocab-32768/
-    ├── manifest.json
-    ├── tokenizer.json
-    ├── train.bin
-    └── val.bin
-```
+Build products are in `firmware/historinhas/.pio/build/n16r8/`. Generated headers
+are in `firmware/historinhas/generated/`. Their sources and generators are in
+Git; recreating them is not model training or weight export.
 
-`manifest.json` records the source revision, tokenizer hash, split rule, and
-corpus counts. Keep each tokenizer together with the bins it created.
-
-For a small development-only preparation, use a deterministic document limit:
-
-```bash
-uv run python -m research.prepare --vocab 4096 --max-docs 1000
-```
-
-This is useful for validating the pipeline but is not comparable with the
-32,768-token deployment configuration.
-
-## 3. Train a deployment model
-
-The following configuration targets the ESP32 deployment shape. It writes
-checkpoints and JSON run records under `runs/`.
-
-```bash
-OMP_NUM_THREADS=12 MKL_NUM_THREADS=12 OMP_PROC_BIND=close \
-uv run python -m research.train --arm ple --vocab 32768 \
-  --d-model 96 --n-layers 6 --ple-dim 128 --seq-len 256 \
-  --batch-size 16 --target-core 560000 --steps 10000 \
-  --tag intel-v3 --seed 0
-```
-
-The completed checkpoint is:
-
-```text
-runs/ple-intel-v3-s0.pt
-```
-
-The trainer writes an atomic resume checkpoint every 250 steps by default. To
-resume an interrupted run, repeat the original command exactly and add:
-
-```bash
---resume runs/ple-intel-v3-s0.resume.pt
-```
-
-`--steps` remains the total training target, not the number of additional
-steps. A completed run removes its `.resume.pt` file.
-
-## 4. Test local inference
-
-Local inference uses a PyTorch checkpoint (`runs/*.pt`) and its matching
-tokenizer. It does not use `model.bin` directly.
-
-### Use the available V2 checkpoint
-
-If the local V2 checkpoint and artifact bundle are present, run:
-
-```bash
-uv run python -m research.sample \
-  --run runs/ple-historinhas-intel-v2-s0.pt \
-  --tokenizer artifacts/tokenizer.json \
-  --prompt "Era uma vez, em uma floresta encantada" \
-  --temperature 0.6 --top-k 30 --min-new-tokens 24
-```
-
-### Sample a newly trained V3 checkpoint
-
-Use the tokenizer created by the same preparation run:
-
-```bash
-uv run python -m research.sample \
-  --run runs/ple-intel-v3-s0.pt \
-  --tokenizer data/vocab-32768/tokenizer.json \
-  --prompt "Era uma vez, em uma floresta encantada" \
-  --temperature 0.6 --top-k 30 --min-new-tokens 24
-```
-
-Useful sampler options include `--tokens`, `--samples`, `--seed`,
-`--temperature`, `--top-k`, and `--min-new-tokens`. The sampler verifies the
-tokenizer SHA-256 recorded by the checkpoint before generating text.
-
-## 5. Export an ESP32 artifact bundle
-
-Export a completed PLE checkpoint into the format used by the firmware:
-
-```bash
-uv run python -m research.export ple-intel-v3-s0 \
-  --tokenizer data/vocab-32768/tokenizer.json
-```
-
-The exporter writes this ignored local bundle:
-
-```text
-artifacts/
-├── model.bin       # int4 PLE model mapped from flash by the ESP32
-├── tokenizer.json  # exact tokenizer used by the checkpoint
-├── metadata.json   # model configuration and file hashes
-├── golden.npz      # Python golden logits
-└── golden.txt      # host C verifier fixture
-```
-
-`model.bin` is an ESP32 artifact, not a PyTorch checkpoint. It is sufficient
-for deployment but cannot be passed to `research.sample`.
-
-## 6. Verify and flash the ESP32-S3
+## 3. Flash when a board is connected
 
 Connect the board and identify its serial port. On Linux it is commonly
 `/dev/ttyACM0`; on macOS it is commonly `/dev/cu.usbmodem*`.
@@ -192,39 +111,46 @@ Face, runs the optional golden-logit gate, verifies int8 staging, compiles the
 firmware, flashes `model.bin`, and uploads the firmware.
 
 ```bash
-PORT=/dev/ttyACM0 scripts/deploy.sh
+PORT=/dev/ttyACM0 bash scripts/deploy_pio.sh
 ```
 
-The script requires these files:
+The default bundle is the one already included in the repository:
 
 ```text
-artifacts/model.bin
-artifacts/tokenizer.json
+artifacts/versions/v1-distilled-int4-lsq4k/model.bin
+artifacts/versions/v1-distilled-int4-lsq4k/tokenizer.json
+artifacts/versions/v1-distilled-int4-lsq4k/golden.txt
 ```
 
-`golden.txt` is optional but recommended because it enables exact host
-verification before flashing. Override the bundle location when needed:
+The model and application are flashed separately. Bare `pio run -t upload` does
+not install the model partition; use the deployment script for both steps.
+The supplied bundle includes its golden fixture. Custom paths remain supported
+for development:
 
 ```bash
-PORT=/dev/ttyACM0 ARTIFACTS=/path/to/bundle scripts/deploy.sh
+PORT=/dev/ttyACM0 ARTIFACTS=/path/to/bundle bash scripts/deploy_pio.sh
 ```
 
-### PlatformIO alternative
+### Arduino CLI alternative
 
 ```bash
-PORT=/dev/ttyACM0 scripts/deploy_pio.sh
+bash scripts/deploy.sh --build-only
+PORT=/dev/ttyACM0 bash scripts/deploy.sh
 ```
 
 Both deployment paths obtain the model offset and capacity from
 `firmware/historinhas/partitions.csv`; neither duplicates a flash address in the
 command line.
 
-## 7. Run inference on the ESP32
+This alternate backend additionally requires Arduino CLI, its ESP32 core, and
+the display libraries. See [flashing](docs/FLASHING.md) for prerequisites.
+
+## 4. Use the serial interface
 
 After the board boots, open a serial monitor at 115200 baud:
 
 ```bash
-uv run --extra device python -m serial.tools.miniterm /dev/ttyACM0 115200
+pio device monitor --port /dev/ttyACM0 --baud 115200
 ```
 
 The firmware prints a banner similar to:
@@ -247,23 +173,55 @@ The prompt may contain at most 512 UTF-8 bytes and must leave room in the model
 context for up to 200 generated tokens. `<|endoftext|>` is reserved and cannot
 be entered literally.
 
+The banner above describes the implemented interface, not an observed boot in
+this experiment. Close the serial monitor before flashing. Without a detected
+OLED panel the firmware keeps the serial interface.
+
+## Included deployment inputs
+
+| Component | Location |
+| --- | --- |
+| Model, tokenizer, metadata and golden fixture | `artifacts/versions/v1-distilled-int4-lsq4k/` |
+| Exact artifact hashes and training roles | `models/manifest.json` |
+| Inference sketch and serial UI | `firmware/historinhas/` |
+| Portable inference and tokenizer kernels | `runtime/llm.h`, `runtime/bpe_tokenizer.h` |
+| Header generators and partition reader | `firmware/historinhas/tools/` |
+| Board, framework and library configuration | `firmware/historinhas/platformio.ini` |
+| Model/application flash map | `firmware/historinhas/partitions.csv` |
+| Host validation, compilation and flashing | `scripts/deploy_pio.sh`, `scripts/deploy.sh` |
+
+All project-specific deployment inputs are included. External SDKs are pinned
+dependencies downloaded on first use, not vendored copies. No intermediate
+training run is required. Storage fit and successful compilation do not prove
+physical boot, peak application RAM, useful stories or runtime performance.
+
+## Research and training
+
+Training and evaluation scripts remain under `research/` and are optional for
+deploying the supplied model. The corpus is the `texto` field of
+[Boakpe/historinhas](https://huggingface.co/datasets/Boakpe/historinhas).
+The selected bundle preserves source snapshots and metrics for provenance.
+Old experiment outputs are not part of the supported deployment workflow.
+
 ## Troubleshooting
 
 | Symptom | Resolution |
 | --- | --- |
-| `FileNotFoundError` for `runs/*.pt` | Run training first, or use an available checkpoint such as `runs/ple-historinhas-intel-v2-s0.pt`. `model.bin` cannot be sampled by PyTorch. |
-| Tokenizer hash mismatch | Use the tokenizer produced by the preparation run that trained the checkpoint. Do not mix tokenizer files across runs. |
-| Missing `artifacts/model.bin` | Export a checkpoint with `research.export`, or provide an existing local bundle through `ARTIFACTS=...`. |
+| Missing model or unresolved LFS pointer | Run the filtered `git lfs pull` above, then the deployment-only verifier. Do not retrain. |
+| Tokenizer hash mismatch | Restore the exact tokenizer from the selected bundle; do not train a replacement. |
+| `pio: command not found` | Install PlatformIO as above and ensure the uv tool executable directory is on `PATH`. |
 | `no /dev/ttyACM* found` | Connect the board, confirm the USB cable carries data, or set `PORT` explicitly. |
 | `esptool not found` | Install `esptool` or `esptool.py`, or configure `ARDUINO_DATA_DIR` for an Arduino-managed installation. |
-| No downloadable model release | `scripts/fetch_model.sh` remains disabled until a release with immutable SHA-256 pins is published. |
+| Only firmware uploaded, model missing | Use `scripts/deploy_pio.sh`; application upload alone does not write the model partition. |
+| Build passes but board does not boot | Check N16R8 hardware, partition table, PSRAM configuration and serial logs; host validation is not physical acceptance. |
 
 ## Additional documentation
 
-- [Changelog](CHANGELOG.md)
+- [Preserved weights and Git LFS](models/README.md)
 - [Reproducibility](docs/REPRODUCIBILITY.md)
 - [Model artifacts](docs/MODEL_ARTIFACTS.md)
+- [Selected model and measured limits](docs/DISTILLED_MODEL.md)
 - [Flashing and operation](docs/FLASHING.md)
+- [Executed board-free deployment checks](docs/DEPLOYMENT_CHECK.md)
 - [Flash layout](docs/FLASH_LAYOUT.md)
 - [UTF-8 tokenizer contract](docs/TOKENIZER_UTF8.md)
-- [Intel laptop training profile](docs/INTEL_TRAINING.md)

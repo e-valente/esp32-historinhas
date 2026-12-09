@@ -20,7 +20,25 @@ independent test set, a narrative-quality benchmark or physical board validation
 
 ## Retrieve and verify
 
-Install Git LFS on the client before cloning, then run:
+For deployment only, install Git LFS on the client and retrieve just the selected
+INT4 weight object (the tokenizer and evidence are ordinary Git files):
+
+```bash
+GIT_LFS_SKIP_SMUDGE=1 git clone https://github.com/e-valente/esp32-historinhas.git
+cd esp32-historinhas
+git lfs install --local
+git lfs pull --include='artifacts/versions/v1-distilled-int4-lsq4k/model.bin'
+python3 scripts/verify_model_storage.py --deployment-only
+```
+
+This mode deliberately does not require the teacher or student training weights.
+Follow [flashing](../docs/FLASHING.md) for tool prerequisites and
+`scripts/deploy_pio.sh --build-only` to generate exact headers, run host gates and
+compile without port discovery, flash commands, upload or a board. No retraining,
+dataset, `uv sync`, PyTorch, CUDA or re-export is needed. Actual flashing writes
+separate model and firmware partitions; bare firmware upload is insufficient.
+
+For all preserved training weights and full integrity verification, use:
 
     git lfs install
     git clone https://github.com/e-valente/esp32-historinhas.git
@@ -44,21 +62,20 @@ original line endings, rather than reformatted to satisfy whitespace checks.
 The snapshot `source.tar.gz` plus `source.diff` records the selected student's
 training source, including changes that were not yet committed when training ran.
 Preserving these artifacts does not assert that the repository's earlier base
-commit alone reproduces the experiment. Existing unrelated working-tree changes
-are not part of this storage-only change.
+commit alone reproduces the experiment.
 
 ## Scope and publication
 
-Other artifact roots, earlier student bundles, intermediate `runs/`, datasets,
+Unselected historical artifacts, intermediate `runs/`, datasets,
 virtual environments and generated firmware/build files remain ignored. Do not
 rewrite immutable selected bundles or broadly add ignored training outputs.
 `.gitattributes` tracks exactly the three selected weight paths with LFS.
 
-A local commit stores LFS pointers in Git and the actual weight objects in the
-local `.git/lfs/objects/` store. Remote backup exists only after a successful push
-uploads both the Git commit and all LFS objects. Frozen release metadata records
-publication status at packaging time; a local LFS commit does not make
-`public_remote_release` true or establish public availability.
+Git stores LFS pointers; actual weight bytes are retrieved separately from the
+LFS remote into `.git/lfs/objects/`. The selected bundle and its three preserved
+weight objects have been pushed to the repository. Frozen release metadata's
+`public_remote_release: false` records packaging-time status, not current remote
+availability. Preserve that evidence and its hashes rather than rewriting it.
 
 Future uploads and downloads count against GitHub LFS storage/bandwidth limits.
 Each different weight version creates a complete new LFS object, not a small

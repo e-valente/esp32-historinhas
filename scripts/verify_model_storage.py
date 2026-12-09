@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Verify the preserved model bundle without loading PyTorch or using a GPU."""
+import argparse
 import hashlib
 import json
 from pathlib import Path
@@ -17,16 +18,21 @@ def verify_file(path, expected):
         raise ValueError(f'{path}: size or SHA-256 mismatch')
 
 
-def verify(root=ROOT):
+def verify(root=ROOT, deployment_only=False):
     root = Path(root).resolve()
     manifest = json.loads((root / 'models/manifest.json').read_text())
     assert manifest['schema_version'] == 1
     files = manifest['files']
+    selected_path = manifest['roles']['selected_int4']['checkpoint']
+    checked = 0
     for name, expected in files.items():
+        if deployment_only and expected['storage'] == 'git-lfs' and name != selected_path:
+            continue
         path = (root / name).resolve()
         if not path.is_relative_to(root):
             raise ValueError(f'Artifact path outside repository: {name}')
         verify_file(path, expected)
+        checked += 1
     roles = manifest['roles']
     teacher = roles['best_fp32']
     student = roles['student_master']
@@ -52,10 +58,17 @@ def verify(root=ROOT):
         assert all(stored[key] == expected[key] for key in ('bytes', 'sha256'))
     lfs_paths = {name for name, info in files.items() if info['storage'] == 'git-lfs'}
     assert lfs_paths == {teacher['checkpoint'], student['checkpoint'], quantized['checkpoint']}
-    print(f'PASS: {len(files)} byte-exact artifact files; {len(lfs_paths)} selected LFS weights.')
+    expected_weights = 1 if deployment_only else len(lfs_paths)
+    print(f'PASS: {checked} byte-exact artifact files; {expected_weights} selected LFS weights.')
+    if deployment_only:
+        print('Deployment-only verification: teacher/student training checkpoints are not required.')
     print(f"FP32 teacher PPL {teacher['perplexity']}; student master {student['perplexity']}; INT4 {quantized['perplexity']}.")
     print('Artifact integrity only; not retraining, a remote upload, or physical ESP32 validation.')
 
 
 if __name__ == '__main__':
-    verify()
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--deployment-only', action='store_true',
+                        help='verify the deployment bundle without hydrating either FP32 checkpoint')
+    args = parser.parse_args()
+    verify(deployment_only=args.deployment_only)
